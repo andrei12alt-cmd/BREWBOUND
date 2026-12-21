@@ -30,6 +30,10 @@ var active_form := "Wanderer"
 var active_power := "None"
 var active_color := Color(0.92,0.72,0.38)
 var world_time := 0.0
+var camera_yaw := 0.0
+var camera_pitch := 0.48
+var camera_drag_active := false
+var camera_last_touch := Vector2.ZERO
 
 func _ready() -> void:
 	_build_world()
@@ -46,13 +50,19 @@ func _build_world() -> void:
 	environment.sky.sky_material = ProceduralSkyMaterial.new()
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.62,0.72,0.82)
-	environment.ambient_light_energy = 0.8
+	environment.ambient_light_energy = 0.9
+	environment.fog_enabled = true
+	environment.fog_light_color = Color(0.55,0.68,0.67)
+	environment.fog_density = 0.0018
+	environment.glow_enabled = true
+	environment.glow_intensity = 0.45
 	env.environment = environment
 	add_child(env)
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55, -25, 0)
-	sun.light_energy = 1.25
+	sun.light_energy = 1.35
+	sun.shadow_enabled = true
 	add_child(sun)
 
 	# Large continuous ground gives the player room to explore between regions.
@@ -396,6 +406,27 @@ func _button_style(color: Color) -> StyleBoxFlat:
 	style.border_color = Color(0.55,0.78,0.68,0.85)
 	return style
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			camera_drag_active = true
+			camera_last_touch = event.position
+		else:
+			camera_drag_active = false
+	elif event is InputEventScreenDrag and camera_drag_active:
+		var drag_delta: Vector2 = event.position - camera_last_touch
+		camera_yaw -= drag_delta.x * 0.006
+		camera_pitch = clampf(camera_pitch - drag_delta.y * 0.004, 0.12, 1.05)
+		camera_last_touch = event.position
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		camera_drag_active = event.pressed
+		camera_last_touch = event.position
+	elif event is InputEventMouseMotion and camera_drag_active and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		var mouse_delta: Vector2 = event.position - camera_last_touch
+		camera_yaw -= mouse_delta.x * 0.006
+		camera_pitch = clampf(camera_pitch - mouse_delta.y * 0.004, 0.12, 1.05)
+		camera_last_touch = event.position
+
 func _physics_process(delta: float) -> void:
 	world_time += delta
 	var input_vector := move_vector
@@ -404,7 +435,7 @@ func _physics_process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): input_vector.y -= 1.0
 	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): input_vector.y += 1.0
 	input_vector = input_vector.limit_length(1.0)
-	var direction := Vector3(input_vector.x,0,input_vector.y)
+	var direction := Vector3(input_vector.x,0,input_vector.y).rotated(Vector3.UP, camera_yaw)
 	player.velocity.x = direction.x * 6.0
 	player.velocity.z = direction.z * 6.0
 	if jump_requested or Input.is_key_pressed(KEY_SPACE):
@@ -414,7 +445,9 @@ func _physics_process(delta: float) -> void:
 	if not player.is_on_floor():
 		player.velocity.y -= 20.0 * delta
 	player.move_and_slide()
-	camera.position = Vector3(0,5.8,9.0)
+	var camera_distance := 10.5
+	var camera_offset := Vector3(sin(camera_yaw) * cos(camera_pitch) * camera_distance, sin(camera_pitch) * camera_distance, cos(camera_yaw) * cos(camera_pitch) * camera_distance)
+	camera.global_position = player.global_position + camera_offset
 	camera.look_at(player.global_position + Vector3(0,0.8,0))
 	if collect_requested:
 		_collect_nearby()
