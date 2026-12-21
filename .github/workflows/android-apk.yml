@@ -1,0 +1,74 @@
+name: Build BREWBOUND Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build components
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.1.0" "ndk;29.0.14206865" "cmake;3.22.1"
+
+      - name: Download Godot 4.8 editor
+        run: |
+          curl -L --fail --retry 3 \
+            https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip \
+            -o godot.zip
+          unzip -q godot.zip -d godot-bin
+          GODOT_BIN="$(find godot-bin -type f -name 'Godot_v4.8-stable_linux.x86_64' -o -name 'godot')"
+          if [ -z "$GODOT_BIN" ]; then
+            GODOT_BIN="$(find godot-bin -type f -executable | head -n 1)"
+          fi
+          chmod +x "$GODOT_BIN"
+          echo "GODOT_BIN=$GITHUB_WORKSPACE/$GODOT_BIN" >> "$GITHUB_ENV"
+
+      - name: Install matching Android export templates
+        run: |
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.8.stable"
+          curl -L --fail --retry 3 \
+            https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz \
+            -o godot-templates.tpz
+          unzip -q godot-templates.tpz -d "$HOME/.local/share/godot/export_templates/4.8.stable"
+          if [ -d "$HOME/.local/share/godot/export_templates/4.8.stable/templates" ]; then
+            cp -a "$HOME/.local/share/godot/export_templates/4.8.stable/templates/." "$HOME/.local/share/godot/export_templates/4.8.stable/"
+          fi
+
+      - name: Import project and validate scripts
+        run: |
+          "$GODOT_BIN" --headless --editor --path . --import
+          "$GODOT_BIN" --headless --path . --quit
+
+      - name: Export Android APK
+        run: |
+          mkdir -p build
+          "$GODOT_BIN" --headless --path . --export-debug Android build/BREWBOUND-debug.apk
+          test -s build/BREWBOUND-debug.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: BREWBOUND-Android-APK
+          path: build/BREWBOUND-debug.apk
+          if-no-files-found: error
+          retention-days: 14
