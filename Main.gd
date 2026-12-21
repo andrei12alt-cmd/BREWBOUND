@@ -34,6 +34,8 @@ var camera_yaw := 0.0
 var camera_pitch := 0.48
 var camera_drag_active := false
 var camera_last_touch := Vector2.ZERO
+var power_effect: MeshInstance3D
+var power_effect_timer := 0.0
 
 func _ready() -> void:
 	_build_world()
@@ -458,6 +460,7 @@ func _physics_process(delta: float) -> void:
 	if attack_requested:
 		_use_power()
 		attack_requested = false
+	_update_power_effect(delta)
 	energy = minf(100.0, energy + delta * 2.0)
 	energy_label.text = "Energy: " + str(int(energy))
 	if Input.is_key_pressed(KEY_E):
@@ -509,7 +512,56 @@ func _use_power() -> void:
 		status_label.text = "Not enough energy. Wait to recharge."
 		return
 	energy -= 18.0
-	status_label.text = active_power + " activated!"
+	if is_instance_valid(power_effect):
+		power_effect.queue_free()
+	var effect_color := active_color
+	match active_power:
+		"Fire burst":
+			effect_color = Color(1.0, 0.22, 0.035)
+		"Ice wave":
+			effect_color = Color(0.25, 0.82, 1.0)
+		"Gust burst":
+			effect_color = Color(0.72, 0.94, 1.0)
+		"Vine lash":
+			effect_color = Color(0.20, 1.0, 0.32)
+		"Armor bash":
+			effect_color = Color(1.0, 0.72, 0.24)
+	power_effect = MeshInstance3D.new()
+	power_effect.name = "PowerBurst"
+	var burst_mesh := SphereMesh.new()
+	burst_mesh.radius = 1.0
+	burst_mesh.height = 2.0
+	power_effect.mesh = burst_mesh
+	var burst_material := StandardMaterial3D.new()
+	burst_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	burst_material.albedo_color = Color(effect_color.r, effect_color.g, effect_color.b, 0.62)
+	burst_material.emission_enabled = true
+	burst_material.emission = effect_color
+	burst_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	burst_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	power_effect.material_override = burst_material
+	power_effect.position = player.position + Vector3(0, 0.9, 0)
+	power_effect.scale = Vector3.ONE * 0.35
+	add_child(power_effect)
+	power_effect_timer = 0.65
+	status_label.text = active_power + " unleashed!"
+
+func _update_power_effect(delta: float) -> void:
+	if power_effect_timer <= 0.0 or not is_instance_valid(power_effect):
+		return
+	power_effect_timer = maxf(0.0, power_effect_timer - delta)
+	var progress := 1.0 - power_effect_timer / 0.65
+	var burst_size := lerpf(0.35, 3.2, progress)
+	power_effect.position = player.position + Vector3(0, 0.9, 0)
+	power_effect.scale = Vector3.ONE * burst_size
+	var burst_material := power_effect.material_override as StandardMaterial3D
+	if burst_material != null:
+		var tint := burst_material.albedo_color
+		tint.a = 0.62 * (1.0 - progress)
+		burst_material.albedo_color = tint
+	if power_effect_timer <= 0.0:
+		power_effect.queue_free()
+		power_effect = null
 
 func _update_hud() -> void:
 	form_label.text = "BREWBOUND  |  " + active_form
