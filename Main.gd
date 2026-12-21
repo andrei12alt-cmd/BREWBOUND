@@ -152,8 +152,8 @@ func _spawn_ingredient(pos: Vector3, data: Dictionary) -> void:
 	sphere.radius = 1.4
 	shape.shape = sphere
 	area.add_child(shape)
-	area.body_entered.connect(func(body: Node3D): if body == player: nearby_ingredient = area)
-	area.body_exited.connect(func(body: Node3D): if body == player and nearby_ingredient == area: nearby_ingredient = null)
+	area.body_entered.connect(_on_ingredient_body_entered.bind(area))
+	area.body_exited.connect(_on_ingredient_body_exited.bind(area))
 	add_child(area)
 
 func _build_player() -> void:
@@ -198,14 +198,39 @@ func _build_ui() -> void:
 	energy_label = _make_label(layer, "Energy: 100", Vector2(30,84), 17)
 	status_label = _make_label(layer, "Explore and collect glowing ingredients.", Vector2(460,24), 18)
 
-	_make_button(layer, "▲", Vector2(112,560), Vector2(76,70), func(): move_vector.y = -1.0, func(): if move_vector.y < 0: move_vector.y = 0.0)
-	_make_button(layer, "▼", Vector2(112,640), Vector2(76,64), func(): move_vector.y = 1.0, func(): if move_vector.y > 0: move_vector.y = 0.0)
-	_make_button(layer, "◀", Vector2(30,640), Vector2(76,64), func(): move_vector.x = -1.0, func(): if move_vector.x < 0: move_vector.x = 0.0)
-	_make_button(layer, "▶", Vector2(194,640), Vector2(76,64), func(): move_vector.x = 1.0, func(): if move_vector.x > 0: move_vector.x = 0.0)
-	_make_button(layer, "JUMP", Vector2(1060,610), Vector2(150,76), func(): jump_requested = true)
-	_make_button(layer, "COLLECT", Vector2(900,520), Vector2(150,70), func(): collect_requested = true)
-	_make_button(layer, "BREW", Vector2(1060,520), Vector2(150,70), func(): brew_requested = true)
-	_make_button(layer, "POWER", Vector2(900,610), Vector2(150,76), func(): attack_requested = true)
+	_make_button(layer, "▲", Vector2(112,560), Vector2(76,70), _move_up_press, _move_up_release)
+	_make_button(layer, "▼", Vector2(112,640), Vector2(76,64), _move_down_press, _move_down_release)
+	_make_button(layer, "◀", Vector2(30,640), Vector2(76,64), _move_left_press, _move_left_release)
+	_make_button(layer, "▶", Vector2(194,640), Vector2(76,64), _move_right_press, _move_right_release)
+	_make_button(layer, "JUMP", Vector2(1060,610), Vector2(150,76), _jump_press)
+	_make_button(layer, "COLLECT", Vector2(900,520), Vector2(150,70), _collect_press)
+	_make_button(layer, "BREW", Vector2(1060,520), Vector2(150,70), _brew_press)
+	_make_button(layer, "POWER", Vector2(900,610), Vector2(150,76), _power_press)
+
+func _on_ingredient_body_entered(body: Node3D, area: Area3D) -> void:
+	if body == player:
+		nearby_ingredient = area
+
+func _on_ingredient_body_exited(body: Node3D, area: Area3D) -> void:
+	if body == player and nearby_ingredient == area:
+		nearby_ingredient = null
+
+func _move_up_press() -> void: move_vector.y = -1.0
+func _move_up_release() -> void:
+	if move_vector.y < 0.0: move_vector.y = 0.0
+func _move_down_press() -> void: move_vector.y = 1.0
+func _move_down_release() -> void:
+	if move_vector.y > 0.0: move_vector.y = 0.0
+func _move_left_press() -> void: move_vector.x = -1.0
+func _move_left_release() -> void:
+	if move_vector.x < 0.0: move_vector.x = 0.0
+func _move_right_press() -> void: move_vector.x = 1.0
+func _move_right_release() -> void:
+	if move_vector.x > 0.0: move_vector.x = 0.0
+func _jump_press() -> void: jump_requested = true
+func _collect_press() -> void: collect_requested = true
+func _brew_press() -> void: brew_requested = true
+func _power_press() -> void: attack_requested = true
 
 func _make_label(parent: Node, value: String, pos: Vector2, font_size: int) -> Label:
 	var label := Label.new()
@@ -322,4 +347,4 @@ func _use_power() -> void:
 
 func _update_hud() -> void:
 	form_label.text = "BREWBOUND  |  " + active_form
-	inventory_label.text = "Satchel: " + (", ".join(inventory) if not inventory.is_empty() else "empty")
+	inventory_label.text = "Satchel: " + (", ".join(PackedStringArray(inventory)) if not inventory.is_empty() else "empty")
