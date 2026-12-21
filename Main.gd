@@ -38,6 +38,7 @@ func _ready() -> void:
 	_update_hud()
 
 func _build_world() -> void:
+	# First playable world: The Verdant Basin, a connected island with natural progression gates.
 	var env := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_SKY
@@ -54,35 +55,167 @@ func _build_world() -> void:
 	sun.light_energy = 1.25
 	add_child(sun)
 
-	var ground := StaticBody3D.new()
-	ground.name = "Ground"
-	var ground_mesh := MeshInstance3D.new()
-	var plane := BoxMesh.new()
-	plane.size = Vector3(WORLD_SIZE, 1.0, WORLD_SIZE)
-	ground_mesh.mesh = plane
-	var grass := StandardMaterial3D.new()
-	grass.albedo_color = Color(0.18,0.34,0.22)
-	ground_mesh.material_override = grass
-	ground.add_child(ground_mesh)
-	var ground_shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(WORLD_SIZE, 1.0, WORLD_SIZE)
-	ground_shape.shape = box
-	ground.add_child(ground_shape)
-	ground.position.y = -0.5
-	add_child(ground)
+	# Large continuous ground gives the player room to explore between regions.
+	_add_ground(Vector3(0,-0.5,0), Vector3(112,1,112), Color(0.20,0.39,0.24), "Basin grass")
+	# Region clearings and landmarks are arranged around the starting cauldron.
+	_add_region_patch(Vector3(0,0.015,0), Vector2(25,22), Color(0.25,0.46,0.27), "Greenheart Meadow")
+	_add_region_patch(Vector3(-29,0.02,-13), Vector2(27,31), Color(0.13,0.32,0.18), "Whisperwood")
+	_add_region_patch(Vector3(29,0.025,-15), Vector2(28,30), Color(0.27,0.43,0.43), "Crystal Creek")
+	_add_region_patch(Vector3(-28,0.03,27), Vector2(29,26), Color(0.28,0.36,0.22), "Murkfen Marsh")
+	_add_region_patch(Vector3(28,0.035,27), Vector2(30,27), Color(0.42,0.29,0.18), "Ember Ridge")
+	_add_region_patch(Vector3(0,0.04,-43), Vector2(34,17), Color(0.39,0.43,0.48), "Skyglass Cliffs")
 
-	for i in range(14):
-		var x := randf_range(-18.0,18.0)
-		var z := randf_range(-18.0,18.0)
-		if Vector2(x,z).length() < 5.0:
-			x += 8.0
-		_spawn_ingredient(Vector3(x,0.8,z), ingredients[i % ingredients.size()])
+	# Curving paths connect the safe starting meadow to the first resource regions.
+	_add_path(Vector3(0,0.06,0), Vector3(-28,0.06,-13), 4.2)
+	_add_path(Vector3(0,0.065,0), Vector3(29,0.065,-15), 4.2)
+	_add_path(Vector3(0,0.07,0), Vector3(-28,0.07,27), 4.2)
+	_add_path(Vector3(0,0.075,0), Vector3(28,0.075,27), 4.2)
+	_add_path(Vector3(0,0.08,-3), Vector3(0,0.08,-42), 4.0)
 
-	_add_tree(Vector3(-8,0,-5))
-	_add_tree(Vector3(9,0,-11))
-	_add_tree(Vector3(14,0,8))
+	# Water features and natural obstacles make the regions feel distinct.
+	_add_water(Vector3(31,0.16,-15), Vector2(12,20), Color(0.12,0.48,0.60,0.82))
+	_add_water(Vector3(-29,0.13,29), Vector2(15,12), Color(0.20,0.43,0.34,0.86))
+	_add_rock_cluster(Vector3(27,0,34), 5, Color(0.34,0.29,0.25))
+	_add_rock_cluster(Vector3(-40,0,-22), 4, Color(0.28,0.32,0.27))
+	_add_rock_cluster(Vector3(0,0,-48), 6, Color(0.43,0.46,0.50))
+
+	# Starting cauldron and nearby starter ingredients.
 	_add_cauldron(Vector3(0,0,-4))
+	_spawn_ingredient(Vector3(-5,0.8,2), ingredients[0])
+	_spawn_ingredient(Vector3(5,0.8,2), ingredients[1])
+	_spawn_ingredient(Vector3(-8,0.8,-8), ingredients[2])
+	_spawn_ingredient(Vector3(8,0.8,-8), ingredients[3])
+	_spawn_ingredient(Vector3(0,0.8,9), ingredients[4])
+
+	# Resource clusters: each region has ingredients that hint at later forms/powers.
+	for i in range(5):
+		_spawn_ingredient(Vector3(-30 + randf_range(-7,7),0.8,-15 + randf_range(-9,9)), ingredients[i % 5])
+		_spawn_ingredient(Vector3(29 + randf_range(-7,7),0.8,-15 + randf_range(-9,9)), ingredients[(i+1) % 5])
+		_spawn_ingredient(Vector3(-28 + randf_range(-7,7),0.8,27 + randf_range(-7,7)), ingredients[(i+2) % 5])
+		_spawn_ingredient(Vector3(28 + randf_range(-7,7),0.8,27 + randf_range(-7,7)), ingredients[(i+3) % 5])
+
+	for pos in [Vector3(-9,0,-15), Vector3(-16,0,-6), Vector3(-37,0,-12), Vector3(-35,0,-28), Vector3(18,0,-26), Vector3(39,0,-23), Vector3(41,0,-7), Vector3(-39,0,17), Vector3(-17,0,38), Vector3(14,0,38), Vector3(39,0,37), Vector3(-10,0,-48), Vector3(11,0,-48)]:
+		_add_tree(pos)
+
+	# Locked routes are visual landmarks, not hard level barriers yet.
+	_add_gate(Vector3(0,0,-34), "SKYGLASS PASS", Color(0.55,0.75,0.88))
+	_add_gate(Vector3(28,0,12), "EMBER RIDGE", Color(1.0,0.38,0.15))
+	_add_gate(Vector3(-28,0,12), "MURKFEN", Color(0.38,0.72,0.48))
+	_add_region_sign(Vector3(0,0,-13), "GREENHEART MEADOW  •  SAFE START")
+	_add_region_sign(Vector3(-29,0,-4), "WHISPERWOOD  •  FEATHERS & MOSS")
+	_add_region_sign(Vector3(29,0,-4), "CRYSTAL CREEK  •  FINDS & FLOW")
+	_add_region_sign(Vector3(-28,0,15), "MURKFEN MARSH  •  SLIME & SHELL")
+	_add_region_sign(Vector3(28,0,15), "EMBER RIDGE  •  DANGEROUS")
+	_add_region_sign(Vector3(0,0,-31), "SKYGLASS CLIFFS  •  NEEDS STRONG FLIGHT")
+
+func _add_ground(pos: Vector3, dimensions: Vector3, tint: Color, label: String) -> void:
+	var body := StaticBody3D.new()
+	body.name = label
+	var mesh := MeshInstance3D.new()
+	var shape_mesh := BoxMesh.new()
+	shape_mesh.size = dimensions
+	mesh.mesh = shape_mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = tint
+	mesh.material_override = material
+	body.add_child(mesh)
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = dimensions
+	collision.shape = shape
+	body.add_child(collision)
+	body.position = pos
+	add_child(body)
+
+func _add_region_patch(pos: Vector3, dimensions: Vector2, tint: Color, label: String) -> void:
+	var patch := MeshInstance3D.new()
+	patch.name = label
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(dimensions.x,0.08,dimensions.y)
+	patch.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = tint
+	patch.material_override = material
+	patch.position = pos
+	add_child(patch)
+
+func _add_path(from_pos: Vector3, to_pos: Vector3, width: float) -> void:
+	var midpoint := (from_pos + to_pos) * 0.5
+	var path := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(width,0.035,from_pos.distance_to(to_pos))
+	path.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.52,0.42,0.27)
+	path.material_override = material
+	path.position = midpoint
+	path.look_at(to_pos, Vector3.UP)
+	path.rotation.x = 0.0
+	add_child(path)
+
+func _add_water(pos: Vector3, dimensions: Vector2, tint: Color) -> void:
+	var water := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(dimensions.x,0.12,dimensions.y)
+	water.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = tint
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.metallic = 0.12
+	material.roughness = 0.22
+	water.material_override = material
+	water.position = pos
+	add_child(water)
+
+func _add_rock_cluster(center: Vector3, count: int, tint: Color) -> void:
+	for i in range(count):
+		var rock := MeshInstance3D.new()
+		var mesh := SphereMesh.new()
+		mesh.radius = randf_range(0.8,1.8)
+		mesh.height = mesh.radius * 1.35
+		rock.mesh = mesh
+		var material := StandardMaterial3D.new()
+		material.albedo_color = tint
+		rock.material_override = material
+		rock.position = center + Vector3(randf_range(-4,4),mesh.radius * 0.45,randf_range(-4,4))
+		rock.scale = Vector3(1.2,0.8,1.0)
+		add_child(rock)
+
+func _add_gate(pos: Vector3, label: String, tint: Color) -> void:
+	for side in [-1.0,1.0]:
+		var pillar := MeshInstance3D.new()
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = 0.32
+		mesh.bottom_radius = 0.48
+		mesh.height = 3.8
+		pillar.mesh = mesh
+		var material := StandardMaterial3D.new()
+		material.albedo_color = tint
+		material.emission_enabled = true
+		material.emission = tint * 0.18
+		pillar.material_override = material
+		pillar.position = pos + Vector3(side * 2.4,1.9,0)
+		add_child(pillar)
+	var lintel := MeshInstance3D.new()
+	var lintel_mesh := BoxMesh.new()
+	lintel_mesh.size = Vector3(5.2,0.45,0.65)
+	lintel.mesh = lintel_mesh
+	lintel.position = pos + Vector3(0,3.65,0)
+	lintel.material_override = StandardMaterial3D.new()
+	lintel.material_override.albedo_color = tint
+	add_child(lintel)
+	_add_region_sign(pos + Vector3(0,4.3,0), label)
+
+func _add_region_sign(pos: Vector3, caption: String) -> void:
+	var sign := Label3D.new()
+	sign.text = caption
+	sign.font_size = 34
+	sign.pixel_size = 0.012
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign.modulate = Color(0.96,0.91,0.72)
+	sign.outline_size = 8
+	sign.position = pos + Vector3(0,2.2,0)
+	add_child(sign)
 
 func _add_tree(pos: Vector3) -> void:
 	var trunk := MeshInstance3D.new()
