@@ -1,4 +1,4 @@
-name: Build BREWBOUND Android APK
+name: Build PROJECT MEI Android APK
 
 on:
   push:
@@ -64,13 +64,13 @@ jobs:
       - name: Export Android APK
         run: |
           mkdir -p build
-          "$GODOT_BIN" --headless --path . --export-debug Android build/BREWBOUND-debug.apk
-          test -s build/BREWBOUND-debug.apk
+          "$GODOT_BIN" --headless --path . --export-debug Android build/projectmei-brewbkund.apk
+          test -s build/projectmei-brewbkund.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: BREWBOUND-Android-APK
-          path: build/BREWBOUND-debug.apk
+          name: projectmei-brewbkund
+          path: build/projectmei-brewbkund.apk
           if-no-files-found: error
           retention-days: 14
