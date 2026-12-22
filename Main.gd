@@ -105,6 +105,9 @@ var walk_phase := 0.0
 var animation_time := 0.0
 var texture_seed := 17
 var surface_texture_cache: Dictionary = {}
+var loading_layer: CanvasLayer
+var loading_progress: ProgressBar
+var loading_status: Label
 var gameplay_layer: CanvasLayer
 var menu_layer: CanvasLayer
 var menu_content: VBoxContainer
@@ -174,12 +177,99 @@ var power_form_piece: MeshInstance3D
 var cauldron_world_position := Vector3(0,0,-4) * 3.16227766
 
 func _ready() -> void:
+	_show_loading_screen()
+	call_deferred("_startup_sequence")
+
+
+func _show_loading_screen() -> void:
+	loading_layer = CanvasLayer.new()
+	loading_layer.layer = 100
+	add_child(loading_layer)
+	var backdrop := ColorRect.new()
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.color = Color(0.012,0.022,0.025,1.0)
+	loading_layer.add_child(backdrop)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	loading_layer.add_child(center)
+	var stack := VBoxContainer.new()
+	stack.custom_minimum_size = Vector2(310,0)
+	stack.add_theme_constant_override("separation",18)
+	stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	center.add_child(stack)
+	var eyebrow := Label.new()
+	eyebrow.text = "AN ORIGINAL ADVENTURE"
+	eyebrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	eyebrow.add_theme_font_size_override("font_size",12)
+	eyebrow.add_theme_color_override("font_color",Color(0.48,0.70,0.58))
+	stack.add_child(eyebrow)
+	var brand := Label.new()
+	brand.text = "PROJECT MEI"
+	brand.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	brand.add_theme_font_size_override("font_size",38)
+	brand.add_theme_color_override("font_color",Color(0.91,0.96,0.75))
+	brand.modulate.a = 0.0
+	brand.scale = Vector2(0.82,0.82)
+	stack.add_child(brand)
+	var subtitle := Label.new()
+	subtitle.text = "BREWBOUND"
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_size_override("font_size",17)
+	subtitle.add_theme_color_override("font_color",Color(0.70,0.83,0.72))
+	stack.add_child(subtitle)
+	var accent := ColorRect.new()
+	accent.custom_minimum_size = Vector2(76,3)
+	accent.color = Color(0.70,0.86,0.48)
+	accent.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	stack.add_child(accent)
+	loading_status = Label.new()
+	loading_status.text = "Preparing the world..."
+	loading_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	loading_status.add_theme_font_size_override("font_size",13)
+	loading_status.add_theme_color_override("font_color",Color(0.67,0.74,0.68))
+	stack.add_child(loading_status)
+	loading_progress = ProgressBar.new()
+	loading_progress.custom_minimum_size = Vector2(290,7)
+	loading_progress.show_percentage = false
+	loading_progress.max_value = 100.0
+	loading_progress.value = 4.0
+	stack.add_child(loading_progress)
+	var tween := create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(brand,"modulate:a",1.0,0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(brand,"scale",Vector2.ONE,0.9).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _set_loading_step(progress: float, message: String) -> void:
+	if is_instance_valid(loading_progress):
+		loading_progress.value = progress
+	if is_instance_valid(loading_status):
+		loading_status.text = message
+	await get_tree().process_frame
+
+
+func _startup_sequence() -> void:
+	# Give Android a frame to draw the branded splash before creating the 3D world.
+	await get_tree().process_frame
+	await _set_loading_step(12.0,"Building the world...")
 	_build_world()
+	await _set_loading_step(48.0,"Preparing your adventurer...")
 	_build_player()
+	await _set_loading_step(66.0,"Loading touch controls and HUD...")
 	_build_ui()
+	await _set_loading_step(82.0,"Preparing menus and settings...")
 	_build_menu()
+	await _set_loading_step(94.0,"Loading your saved progress...")
 	_load_progress()
 	_update_hud()
+	await _set_loading_step(100.0,"Ready. Entering BREWBOUND...")
+	await get_tree().create_timer(0.35).timeout
+	if is_instance_valid(loading_layer):
+		var fade := create_tween()
+		fade.tween_property(loading_layer,"modulate:a",0.0,0.45)
+		await fade.finished
+		loading_layer.queue_free()
+	loading_layer = null
 
 
 func _make_surface_texture(base: Color, variation: float, frequency: float) -> Texture2D:
