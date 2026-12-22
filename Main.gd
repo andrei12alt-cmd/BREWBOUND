@@ -770,18 +770,20 @@ func on_bot_defeated(kind: String, drop_position: Vector3) -> void:
 		_menu_title("GAME COMPLETE","OMEGA has fallen. The First Cauldron is safe.")
 		_menu_button("REPLAY MISSIONS • HARD MODE",_start_hard_mode)
 		_menu_button("RETURN TO TITLE",_show_main_menu)
-	if randf() < 0.55:
-		var drop: Dictionary = ingredients.pick_random()
-		if mission_active:
-			var mission_data: Dictionary = MissionCatalog.MISSIONS[mission_index]
-			var needed: Dictionary = mission_data.get("collect",{})
-			for required_name in needed.keys():
-				if int(mission_collected_counts.get(required_name,0)) < int(needed[required_name]):
-					for candidate in ingredients:
-						if str(candidate.name) == str(required_name):
-							drop = candidate
-							break
-					break
+	var should_drop := randf() < 0.55
+	var drop: Dictionary = ingredients.pick_random()
+	if mission_active:
+		var mission_data: Dictionary = MissionCatalog.MISSIONS[mission_index]
+		var needed: Dictionary = mission_data.get("collect",{})
+		for required_name in needed.keys():
+			if int(mission_collected_counts.get(required_name,0)) < int(needed[required_name]):
+				should_drop = true
+				for candidate in ingredients:
+					if str(candidate.name) == str(required_name):
+						drop = candidate
+						break
+				break
+	if should_drop:
 		_spawn_ingredient(drop_position + Vector3(0,0.5,0),drop,true)
 	_check_level_up()
 	_check_mission_progress()
