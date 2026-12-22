@@ -43,6 +43,7 @@ var power_effect_timer := 0.0
 var player_body_mesh: MeshInstance3D
 var form_details_root: Node3D
 var walk_phase := 0.0
+var animation_time := 0.0
 var texture_seed := 17
 
 func _ready() -> void:
@@ -100,7 +101,7 @@ func _build_world() -> void:
 	add_child(sun)
 
 	# Large continuous ground gives the player room to explore between regions.
-	_add_ground(Vector3(0,-0.5,0), Vector3(180,1,180), Color(0.20,0.39,0.24), "Basin grass")
+	_add_ground(Vector3(0,-0.5,0), Vector3(360,1,360), Color(0.20,0.39,0.24), "Basin grass")
 	# Region clearings and landmarks are arranged around the starting cauldron.
 	_add_region_patch(Vector3(0,0.015,0), Vector2(30,28), Color(0.25,0.46,0.27), "Greenheart Meadow")
 	_add_region_patch(Vector3(-32,0.02,-16), Vector2(34,38), Color(0.13,0.32,0.18), "Whisperwood")
@@ -113,6 +114,12 @@ func _build_world() -> void:
 	_add_region_patch(Vector3(66,0.05,0), Vector2(34,32), Color(0.38,0.25,0.17), "Ashen Hollow")
 	_add_region_patch(Vector3(0,0.055,66), Vector2(38,32), Color(0.29,0.35,0.48), "Windscar Plateau")
 	_add_region_patch(Vector3(0,0.06,-76), Vector2(38,28), Color(0.28,0.38,0.27), "Moonlit Grove")
+	_add_region_patch(Vector3(-132,0.07,-35), Vector2(52,58), Color(0.18,0.34,0.27), "Mossveil Wilds")
+	_add_region_patch(Vector3(132,0.075,-35), Vector2(58,54), Color(0.35,0.22,0.16), "Scorchglass Expanse")
+	_add_region_patch(Vector3(-118,0.08,112), Vector2(58,54), Color(0.22,0.33,0.38), "Tideworn Coast")
+	_add_region_patch(Vector3(120,0.085,120), Vector2(62,58), Color(0.31,0.34,0.20), "Thornwild Basin")
+	_add_region_patch(Vector3(0,0.09,145), Vector2(70,56), Color(0.30,0.36,0.50), "Stormwatch Reach")
+	_add_region_patch(Vector3(0,0.095,-145), Vector2(66,58), Color(0.23,0.31,0.26), "Ancient Hollow")
 
 	# Curving paths connect the safe starting meadow to the first resource regions.
 	_add_path(Vector3(0,0.06,0), Vector3(-28,0.06,-13), 4.2)
@@ -124,6 +131,12 @@ func _build_world() -> void:
 	_add_path(Vector3(4,0.08,0), Vector3(66,0.08,0), 4.6)
 	_add_path(Vector3(0,0.08,4), Vector3(0,0.08,66), 4.6)
 	_add_path(Vector3(0,0.08,-5), Vector3(0,0.08,-76), 4.6)
+	_add_path(Vector3(-66,0.08,0), Vector3(-132,0.08,-35), 5.0)
+	_add_path(Vector3(66,0.08,0), Vector3(132,0.08,-35), 5.0)
+	_add_path(Vector3(-32,0.08,32), Vector3(-118,0.08,112), 5.0)
+	_add_path(Vector3(32,0.08,32), Vector3(120,0.08,120), 5.0)
+	_add_path(Vector3(0,0.08,66), Vector3(0,0.08,145), 5.0)
+	_add_path(Vector3(0,0.08,-76), Vector3(0,0.08,-145), 5.0)
 
 	# Water features and natural obstacles make the regions feel distinct.
 	_add_water(Vector3(31,0.16,-15), Vector2(12,20), Color(0.12,0.48,0.60,0.82))
@@ -134,23 +147,33 @@ func _build_world() -> void:
 	_add_rock_cluster(Vector3(72,0,8), 8, Color(0.34,0.25,0.20))
 	_add_rock_cluster(Vector3(-72,0,-8), 7, Color(0.24,0.34,0.29))
 	_add_rock_cluster(Vector3(8,0,76), 7, Color(0.35,0.39,0.48))
+	_add_rock_cluster(Vector3(-145,0,-45), 12, Color(0.28,0.36,0.31))
+	_add_rock_cluster(Vector3(145,0,-45), 13, Color(0.39,0.25,0.18))
+	_add_rock_cluster(Vector3(-130,0,120), 11, Color(0.26,0.38,0.43))
+	_add_rock_cluster(Vector3(132,0,132), 12, Color(0.32,0.35,0.20))
+	_add_rock_cluster(Vector3(0,0,158), 14, Color(0.35,0.39,0.49))
 
 	# Starting cauldron and nearby starter ingredients.
 	_add_cauldron(Vector3(0,0,-4))
-	_spawn_ingredient(Vector3(-5,0.8,2), ingredients[0])
-	_spawn_ingredient(Vector3(5,0.8,2), ingredients[1])
-	_spawn_ingredient(Vector3(-8,0.8,-8), ingredients[2])
-	_spawn_ingredient(Vector3(8,0.8,-8), ingredients[3])
-	_spawn_ingredient(Vector3(0,0.8,9), ingredients[4])
+	# A couple of discoverable starter finds; most ingredients require mining.
+	_spawn_ingredient(Vector3(-8,0.8,-8), ingredients[0])
+	_spawn_ingredient(Vector3(8,0.8,-8), ingredients[1])
 
 	# Resource clusters: each region has ingredients that hint at later forms/powers.
 	for i in range(5):
-		_spawn_ingredient(Vector3(-30 + randf_range(-7,7),0.8,-15 + randf_range(-9,9)), ingredients[i % 5])
-		_spawn_ingredient(Vector3(29 + randf_range(-7,7),0.8,-15 + randf_range(-9,9)), ingredients[(i+1) % 5])
-		_spawn_ingredient(Vector3(-28 + randf_range(-7,7),0.8,27 + randf_range(-7,7)), ingredients[(i+2) % 5])
-		_spawn_ingredient(Vector3(28 + randf_range(-7,7),0.8,27 + randf_range(-7,7)), ingredients[(i+3) % 5])
+		_spawn_mining_node(Vector3(-30 + randf_range(-7,7),0.75,-15 + randf_range(-9,9)), ingredients[i % 5])
+		_spawn_mining_node(Vector3(29 + randf_range(-7,7),0.75,-15 + randf_range(-9,9)), ingredients[(i+1) % 5])
+		_spawn_mining_node(Vector3(-28 + randf_range(-7,7),0.75,27 + randf_range(-7,7)), ingredients[(i+2) % 5])
+		_spawn_mining_node(Vector3(28 + randf_range(-7,7),0.75,27 + randf_range(-7,7)), ingredients[(i+3) % 5])
+	for i in range(5):
+		_spawn_mining_node(Vector3(-132 + randf_range(-12,12),0.8,-35 + randf_range(-14,14)), ingredients[(i+2) % 5])
+		_spawn_mining_node(Vector3(132 + randf_range(-12,12),0.8,-35 + randf_range(-14,14)), ingredients[(i+3) % 5])
+		_spawn_mining_node(Vector3(-118 + randf_range(-12,12),0.8,112 + randf_range(-12,12)), ingredients[(i+4) % 5])
+		_spawn_mining_node(Vector3(120 + randf_range(-12,12),0.8,120 + randf_range(-12,12)), ingredients[i % 5])
+		_spawn_mining_node(Vector3(randf_range(-20,20),0.8,145 + randf_range(-10,10)), ingredients[(i+1) % 5])
+		_spawn_mining_node(Vector3(randf_range(-20,20),0.8,-145 + randf_range(-10,10)), ingredients[(i+2) % 5])
 
-	for pos in [Vector3(-9,0,-15), Vector3(-16,0,-6), Vector3(-37,0,-12), Vector3(-35,0,-28), Vector3(18,0,-26), Vector3(39,0,-23), Vector3(41,0,-7), Vector3(-39,0,17), Vector3(-17,0,38), Vector3(14,0,38), Vector3(39,0,37), Vector3(-10,0,-53), Vector3(11,0,-53), Vector3(-70,0,-12), Vector3(-60,0,12), Vector3(60,0,-13), Vector3(72,0,15), Vector3(-13,0,64), Vector3(15,0,68), Vector3(-14,0,-77), Vector3(14,0,-77)]:
+	for pos in [Vector3(-9,0,-15), Vector3(-16,0,-6), Vector3(-37,0,-12), Vector3(-35,0,-28), Vector3(18,0,-26), Vector3(39,0,-23), Vector3(41,0,-7), Vector3(-39,0,17), Vector3(-17,0,38), Vector3(14,0,38), Vector3(39,0,37), Vector3(-10,0,-53), Vector3(11,0,-53), Vector3(-70,0,-12), Vector3(-60,0,12), Vector3(60,0,-13), Vector3(72,0,15), Vector3(-13,0,64), Vector3(15,0,68), Vector3(-14,0,-77), Vector3(14,0,-77), Vector3(-145,0,-45), Vector3(-120,0,-22), Vector3(-138,0,-60), Vector3(145,0,-45), Vector3(120,0,-22), Vector3(138,0,-60), Vector3(-130,0,120), Vector3(-110,0,130), Vector3(132,0,132), Vector3(110,0,118), Vector3(-24,0,148), Vector3(24,0,150), Vector3(-25,0,-145), Vector3(25,0,-145)]:
 		_add_tree(pos)
 
 	# Locked routes are visual landmarks, not hard level barriers yet.
@@ -167,6 +190,12 @@ func _build_world() -> void:
 	_add_region_sign(Vector3(66,0,-17), "ASHEN HOLLOW  •  OLD FORGE")
 	_add_region_sign(Vector3(0,0,48), "WINDSCAR PLATEAU  •  HIGH WINDS")
 	_add_region_sign(Vector3(0,0,-61), "MOONLIT GROVE  •  LOST TRAILS")
+	_add_region_sign(Vector3(-132,0,-58), "MOSSVEIL WILDS  •  RARE MOSS")
+	_add_region_sign(Vector3(132,0,-58), "SCORCHGLASS EXPANSE  •  RARE EMBERS")
+	_add_region_sign(Vector3(-118,0,84), "TIDEWORN COAST  •  SHELL DEPOSITS")
+	_add_region_sign(Vector3(120,0,92), "THORNWILD BASIN  •  WILD GROWTH")
+	_add_region_sign(Vector3(0,0,112), "STORMWATCH REACH  •  HIGH ALTITUDE")
+	_add_region_sign(Vector3(0,0,-112), "ANCIENT HOLLOW  •  DEEP RESOURCES")
 
 func _add_ground(pos: Vector3, dimensions: Vector3, tint: Color, label: String) -> void:
 	var body := StaticBody3D.new()
@@ -344,6 +373,8 @@ func _spawn_ingredient(pos: Vector3, data: Dictionary) -> void:
 	var area := Area3D.new()
 	area.position = pos
 	area.set_meta("ingredient", data)
+	area.set_meta("floating_find", true)
+	area.set_meta("base_y", pos.y)
 	var mesh_instance := MeshInstance3D.new()
 	var mesh := SphereMesh.new()
 	mesh.radius = 0.42
@@ -365,6 +396,46 @@ func _spawn_ingredient(pos: Vector3, data: Dictionary) -> void:
 	area.body_entered.connect(_on_ingredient_body_entered.bind(area))
 	area.body_exited.connect(_on_ingredient_body_exited.bind(area))
 	add_child(area)
+
+func _spawn_mining_node(pos: Vector3, data: Dictionary) -> void:
+	var node := Area3D.new()
+	node.name = data.name + " Deposit"
+	node.position = pos
+	node.set_meta("ingredient", data)
+	node.set_meta("mineable", true)
+	node.set_meta("hits_left", 3)
+	var rock := MeshInstance3D.new()
+	var rock_mesh := SphereMesh.new()
+	rock_mesh.radius = 0.95
+	rock_mesh.height = 1.45
+	rock.mesh = rock_mesh
+	rock.scale = Vector3(1.15,0.82,1.0)
+	var rock_mat := StandardMaterial3D.new()
+	rock_mat.albedo_color = Color(0.24,0.27,0.25).lerp(data.color,0.28)
+	rock_mat.albedo_texture = _make_surface_texture(rock_mat.albedo_color,0.38,2.8)
+	rock_mat.roughness = 0.94
+	rock.material_override = rock_mat
+	node.add_child(rock)
+	var crystal := MeshInstance3D.new()
+	var crystal_mesh := PrismMesh.new()
+	crystal_mesh.size = Vector3(0.48,0.8,0.42)
+	crystal.mesh = crystal_mesh
+	crystal.position = Vector3(0,0.72,0)
+	var crystal_mat := StandardMaterial3D.new()
+	crystal_mat.albedo_color = data.color
+	crystal_mat.emission_enabled = true
+	crystal_mat.emission = data.color * 0.5
+	crystal.material_override = crystal_mat
+	node.add_child(crystal)
+	var shape := CollisionShape3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = 2.0
+	shape.shape = sphere
+	node.add_child(shape)
+	node.body_entered.connect(_on_ingredient_body_entered.bind(node))
+	node.body_exited.connect(_on_ingredient_body_exited.bind(node))
+	add_child(node)
+
 
 func _build_player() -> void:
 	player = CharacterBody3D.new()
@@ -500,6 +571,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	world_time += delta
+	_animate_world(delta)
 	var input_vector := move_vector
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): input_vector.x -= 1.0
 	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): input_vector.x += 1.0
@@ -544,6 +616,13 @@ func _collect_nearby() -> void:
 		status_label.text = "Move close to a glowing ingredient first."
 		return
 	var data: Dictionary = nearby_ingredient.get_meta("ingredient")
+	if bool(nearby_ingredient.get_meta("mineable", false)):
+		var hits_left := int(nearby_ingredient.get_meta("hits_left", 3)) - 1
+		nearby_ingredient.set_meta("hits_left", hits_left)
+		if hits_left > 0:
+			nearby_ingredient.scale *= 0.91
+			status_label.text = "Mining " + data.name + " deposit... " + str(hits_left) + " strikes left."
+			return
 	if inventory.size() >= 8:
 		status_label.text = "Satchel full! Brew to make room."
 		return
@@ -759,21 +838,46 @@ func _use_power() -> void:
 	power_effect_timer = 0.9
 	status_label.text = active_power + " unleashed!"
 
+func _animate_world(delta: float) -> void:
+	animation_time += delta
+	for node in get_children():
+		if node is Area3D and is_instance_valid(node):
+			if bool(node.get_meta("floating_find", false)):
+				node.position.y = float(node.get_meta("base_y",0.8)) + sin(animation_time * 2.2 + node.position.x) * 0.16
+				node.rotation.y += delta * 0.75
+			elif bool(node.get_meta("mineable", false)):
+				for part in node.get_children():
+					if part is MeshInstance3D and part.mesh is PrismMesh:
+						part.rotation.y += delta * 0.8
+						part.position.y = 0.72 + sin(animation_time * 2.0 + node.position.z) * 0.08
+
+
 func _animate_player(delta: float) -> void:
 	if not is_instance_valid(player_body_mesh):
 		return
 	var horizontal_speed := Vector2(player.velocity.x, player.velocity.z).length()
 	if player.is_on_floor() and horizontal_speed > 0.15:
 		walk_phase += delta * (8.0 + horizontal_speed * 0.7)
-		player_body_mesh.position.y = 0.08 + sin(walk_phase * 2.0) * 0.07
-		player_body_mesh.rotation.z = sin(walk_phase) * 0.055
+		player_body_mesh.position.y = 0.10 + absf(sin(walk_phase * 2.0)) * 0.12
+		player_body_mesh.scale.y = 1.0 + absf(sin(walk_phase * 2.0)) * 0.10
+		player_body_mesh.scale.x = 1.0 - absf(sin(walk_phase * 2.0)) * 0.045
+		player_body_mesh.rotation.z = sin(walk_phase) * 0.075
+		if is_instance_valid(form_details_root):
+			form_details_root.rotation.z = sin(walk_phase) * 0.09
+			form_details_root.position.y = player_body_mesh.position.y
 	else:
 		player_body_mesh.position.y = lerpf(player_body_mesh.position.y, 0.0, minf(1.0, delta * 8.0))
+		player_body_mesh.scale = player_body_mesh.scale.lerp(Vector3.ONE, minf(1.0,delta * 8.0))
+		if is_instance_valid(form_details_root):
+			form_details_root.rotation.z = lerpf(form_details_root.rotation.z,0.0,minf(1.0,delta * 8.0))
+			form_details_root.position.y = player_body_mesh.position.y
 		player_body_mesh.rotation.z = lerpf(player_body_mesh.rotation.z, 0.0, minf(1.0, delta * 8.0))
 	if not player.is_on_floor():
-		player_body_mesh.rotation.x = lerpf(player_body_mesh.rotation.x, -0.10, minf(1.0, delta * 7.0))
+		player_body_mesh.rotation.x = lerpf(player_body_mesh.rotation.x, -0.16, minf(1.0, delta * 7.0))
+		player_body_mesh.scale.y = lerpf(player_body_mesh.scale.y,0.88,minf(1.0,delta * 6.0))
 	else:
 		player_body_mesh.rotation.x = lerpf(player_body_mesh.rotation.x, 0.0, minf(1.0, delta * 9.0))
+		player_body_mesh.scale.y = lerpf(player_body_mesh.scale.y,1.0,minf(1.0,delta * 9.0))
 
 func _update_power_effect(delta: float) -> void:
 	if power_effect_timer <= 0.0 or not is_instance_valid(power_effect):
