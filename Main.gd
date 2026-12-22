@@ -112,6 +112,7 @@ var gameplay_layer: CanvasLayer
 var menu_layer: CanvasLayer
 var menu_content: VBoxContainer
 var game_started := false
+var world_initialized := false
 var selected_skin := "Meadow"
 var selected_skin_color := Color(0.92,0.72,0.38)
 var camera_sensitivity := 0.006
@@ -198,24 +199,82 @@ func _set_loading_step(progress: float, message: String) -> void:
 
 
 func _startup_sequence() -> void:
-	# Give Android a frame to draw the branded splash before creating the 3D world.
+	# Show the title screen before loading the large 3D world. This keeps
+	# low-memory Android devices from appearing frozen during first launch.
 	await get_tree().process_frame
-	await _set_loading_step(12.0,"Building the world...")
-	_build_world()
-	await _set_loading_step(48.0,"Preparing your adventurer...")
-	_build_player()
-	await _set_loading_step(66.0,"Loading touch controls and HUD...")
-	_build_ui()
-	await _set_loading_step(82.0,"Preparing menus and settings...")
+	await _set_loading_step(55.0,"Preparing the title screen...")
 	_build_menu()
-	await _set_loading_step(94.0,"Loading your saved progress...")
-	_load_progress()
-	_update_hud()
-	await _set_loading_step(100.0,"Ready. Entering BREWBOUND...")
-	await get_tree().create_timer(0.35).timeout
+	await _set_loading_step(100.0,"Ready. Tap PLAY to load the world.")
+	await get_tree().create_timer(0.25).timeout
 	if is_instance_valid(loading_layer):
 		loading_layer.queue_free()
 	loading_layer = null
+
+
+func _load_world_for_play() -> void:
+	if world_initialized:
+		return
+	loading_layer = CanvasLayer.new()
+	loading_layer.layer = 100
+	add_child(loading_layer)
+	var backdrop := ColorRect.new()
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.color = Color(0.012,0.022,0.025,1.0)
+	loading_layer.add_child(backdrop)
+	var title := Label.new()
+	title.text = "BREWBOUND"
+	title.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	title.position.y = 190.0
+	title.size = Vector2(600,70)
+	title.position.x = -300.0
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size",42)
+	title.add_theme_color_override("font_color",Color(0.91,0.96,0.75))
+	loading_layer.add_child(title)
+	loading_status = Label.new()
+	loading_status.text = "Loading the world..."
+	loading_status.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	loading_status.position = Vector2(-300,285)
+	loading_status.size = Vector2(600,40)
+	loading_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	loading_status.add_theme_font_size_override("font_size",18)
+	loading_status.add_theme_color_override("font_color",Color(0.75,0.85,0.77))
+	loading_layer.add_child(loading_status)
+	loading_progress = ProgressBar.new()
+	loading_progress.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	loading_progress.position = Vector2(-220,340)
+	loading_progress.size = Vector2(440,18)
+	loading_progress.show_percentage = false
+	loading_layer.add_child(loading_progress)
+	menu_layer.visible = false
+	await get_tree().process_frame
+	loading_status.text = "Building the world..."
+	loading_progress.value = 12.0
+	await get_tree().process_frame
+	_build_world()
+	loading_status.text = "Preparing your adventurer..."
+	loading_progress.value = 48.0
+	await get_tree().process_frame
+	_build_player()
+	loading_status.text = "Loading touch controls..."
+	loading_progress.value = 70.0
+	await get_tree().process_frame
+	_build_ui()
+	loading_status.text = "Loading saved progress..."
+	loading_progress.value = 90.0
+	await get_tree().process_frame
+	_load_progress()
+	_update_hud()
+	world_initialized = true
+	loading_progress.value = 100.0
+	loading_status.text = "Ready!"
+	await get_tree().create_timer(0.3).timeout
+	if is_instance_valid(loading_layer):
+		loading_layer.queue_free()
+	loading_layer = null
+	loading_status = null
+	loading_progress = null
+	menu_layer.visible = true
 
 
 func _make_surface_texture(base: Color, variation: float, frequency: float) -> Texture2D:
@@ -1190,6 +1249,8 @@ func _show_missions() -> void:
 
 func _start_mission(index: int) -> void:
 	if index > 0 and not mission_completed.has(index-1): return
+	if not world_initialized:
+		await _load_world_for_play()
 	mission_index = index
 	mission_start_position = player.global_position
 	mission_kills = 0
@@ -1867,6 +1928,8 @@ func _show_main_menu() -> void:
 	_menu_button("CREDITS", _show_credits)
 
 func _start_game() -> void:
+	if not world_initialized:
+		await _load_world_for_play()
 	game_started = true
 	menu_layer.visible = false
 	gameplay_layer.visible = true
