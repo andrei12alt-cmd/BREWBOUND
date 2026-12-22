@@ -866,7 +866,7 @@ func _show_missions() -> void:
 	for i in range(MissionCatalog.MISSIONS.size()):
 		var m: Dictionary = MissionCatalog.MISSIONS[i]
 		var unlocked := i == 0 or mission_completed.has(i-1)
-		_menu_button(("✓ " if mission_completed.has(i) else "")+str(i+1)+". "+str(m.name)+( "" if unlocked else "  • LOCKED"),func(): _start_mission(i) if unlocked else null)
+		_menu_button(("✓ " if mission_completed.has(i) else "")+str(i+1)+". "+str(m.name)+( "" if unlocked else "  • LOCKED"),_start_mission.bind(i))
 	_menu_button("BACK",_show_main_menu)
 
 func _start_mission(index: int) -> void:
@@ -910,13 +910,19 @@ func _load_progress() -> void:
 	var stats: Dictionary = cfg.get_value("save","stats",{})
 	strength = int(stats.get("strength",0)); speed_stat = int(stats.get("speed",0)); power_stat = int(stats.get("power",0))
 	vitality = int(stats.get("vitality",0)); stamina_stat = int(stats.get("stamina",0)); defense = int(stats.get("defense",0))
-	inventory = cfg.get_value("save","inventory",[])
+	inventory.clear()
+	var saved_inventory: Array = cfg.get_value("save","inventory",[])
+	for item in saved_inventory:
+		inventory.append(str(item))
 	inventory_counts = cfg.get_value("save","inventory_counts",{})
 	coins = int(cfg.get_value("save","coins",0))
 	health = float(cfg.get_value("save","health",100.0))
 	energy = float(cfg.get_value("save","energy",100.0))
 	current_power = cfg.get_value("save","current_power",{})
-	mission_completed = cfg.get_value("save","completed",[])
+	mission_completed.clear()
+	var saved_completed: Array = cfg.get_value("save","completed",[])
+	for mission_id in saved_completed:
+		mission_completed.append(int(mission_id))
 	if not current_power.is_empty():
 		active_form = str(current_power.get("form","Wanderer"))
 		active_power = str(current_power.get("power_name","None"))
