@@ -64,13 +64,13 @@ jobs:
       - name: Export Android APK
         run: |
           mkdir -p build
-          "$GODOT_BIN" --headless --path . --export-debug Android build/projectmei-brewbkund.apk
-          test -s build/projectmei-brewbkund.apk
+          "$GODOT_BIN" --headless --path . --export-debug Android build/projectmei-brewbound.apk
+          test -s build/projectmei-brewbound.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: projectmei-brewbkund
-          path: build/projectmei-brewbkund.apk
+          name: projectmei-brewbound
+          path: build/projectmei-brewbound.apk
           if-no-files-found: error
           retention-days: 14
