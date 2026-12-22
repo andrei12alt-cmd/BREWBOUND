@@ -886,6 +886,13 @@ func _close_overlay() -> void:
 		if pause_menu_open: _show_pause_menu()
 		else: _show_main_menu()
 
+func _arena_alive_count() -> int:
+	var alive := 0
+	for bot in bots:
+		if is_instance_valid(bot) and not bot.is_dead:
+			alive += 1
+	return alive
+
 func _advance_arena_wave() -> void:
 	if not mission_active or mission_index != 11: return
 	var alive := 0
@@ -914,7 +921,10 @@ func _check_mission_progress() -> void:
 		if int(mission_collected_counts.get(item,0)) < int(requirements[item]):
 			items_done = false
 	var power_done := not bool(mission.get("requires_power",false)) or not current_power.is_empty()
-	if mission_kills >= int(mission.target) and items_done and power_done:
+	var kill_done := mission_kills >= int(mission.target)
+	if mission_index == 11:
+		kill_done = mission_wave >= 5 and _arena_alive_count() == 0
+	if kill_done and items_done and power_done:
 		mission_active = false
 		if not mission_completed.has(mission_index):
 			mission_completed.append(mission_index)
