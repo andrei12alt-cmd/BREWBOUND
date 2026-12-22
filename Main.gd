@@ -38,8 +38,10 @@ var camera_yaw := 0.0
 var camera_pitch := 0.48
 var camera_drag_active := false
 var camera_last_touch := Vector2.ZERO
-var power_effect: MeshInstance3D
+var power_effect: Node3D
 var power_effect_timer := 0.0
+var player_body_mesh: MeshInstance3D
+var walk_phase := 0.0
 
 func _ready() -> void:
 	_build_world()
@@ -318,6 +320,7 @@ func _build_player() -> void:
 	body_mat.albedo_color = active_color
 	body_mesh.material_override = body_mat
 	body_mesh.name = "Body"
+	player_body_mesh = body_mesh
 	player.add_child(body_mesh)
 	var collision := CollisionShape3D.new()
 	var capsule_shape := CapsuleShape3D.new()
@@ -422,7 +425,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag and camera_drag_active:
 		var drag_delta: Vector2 = event.position - camera_last_touch
 		camera_yaw -= drag_delta.x * 0.006
-		camera_pitch = clampf(camera_pitch - drag_delta.y * 0.004, 0.12, 1.05)
+		camera_pitch = clampf(camera_pitch + drag_delta.y * 0.004, 0.12, 1.05)
 		camera_last_touch = event.position
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		camera_drag_active = event.pressed
@@ -430,7 +433,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and camera_drag_active and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		var mouse_delta: Vector2 = event.position - camera_last_touch
 		camera_yaw -= mouse_delta.x * 0.006
-		camera_pitch = clampf(camera_pitch - mouse_delta.y * 0.004, 0.12, 1.05)
+		camera_pitch = clampf(camera_pitch + mouse_delta.y * 0.004, 0.12, 1.05)
 		camera_last_touch = event.position
 
 func _physics_process(delta: float) -> void:
@@ -454,6 +457,7 @@ func _physics_process(delta: float) -> void:
 	if not player.is_on_floor():
 		player.velocity.y -= 20.0 * delta
 	player.move_and_slide()
+	_animate_player(delta)
 	var camera_distance := 10.5
 	var camera_offset := Vector3(sin(camera_yaw) * cos(camera_pitch) * camera_distance, sin(camera_pitch) * camera_distance, cos(camera_yaw) * cos(camera_pitch) * camera_distance)
 	camera.global_position = player.global_position + camera_offset
@@ -569,39 +573,86 @@ func _use_power() -> void:
 			effect_color = Color(0.20, 1.0, 0.32)
 		"Armor bash":
 			effect_color = Color(1.0, 0.72, 0.24)
-	power_effect = MeshInstance3D.new()
+
+	# A dedicated effect root keeps every animated piece in world space.
+	power_effect = Node3D.new()
 	power_effect.name = "PowerBurst"
-	var burst_mesh := SphereMesh.new()
-	burst_mesh.radius = 1.0
-	burst_mesh.height = 2.0
-	power_effect.mesh = burst_mesh
+	power_effect.global_position = player.global_position + Vector3(0, 0.9, 0)
+	add_child(power_effect)
+
 	var burst_material := StandardMaterial3D.new()
 	burst_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	burst_material.albedo_color = Color(effect_color.r, effect_color.g, effect_color.b, 0.62)
+	burst_material.albedo_color = Color(effect_color.r, effect_color.g, effect_color.b, 0.92)
 	burst_material.emission_enabled = true
-	burst_material.emission = effect_color
+	burst_material.emission = effect_color * 1.8
 	burst_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	burst_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	burst_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	power_effect.material_override = burst_material
-	power_effect.position = player.position + Vector3(0, 0.9, 0)
-	power_effect.scale = Vector3.ONE * 0.35
-	add_child(power_effect)
-	power_effect_timer = 0.65
+
+	# Bright expanding core.
+	var core := MeshInstance3D.new()
+	var core_mesh := SphereMesh.new()
+	core_mesh.radius = 0.72
+	core_mesh.height = 1.44
+	core.mesh = core_mesh
+	core.material_override = burst_material
+	core.name = "BurstCore"
+	power_effect.add_child(core)
+
+	# Three expanding energy rings make the burst readable from the chase camera.
+	for ring_index in range(3):
+		var ring := MeshInstance3D.new()
+		var ring_mesh := TorusMesh.new()
+		ring_mesh.inner_radius = 0.72 + ring_index * 0.18
+		ring_mesh.outer_radius = 0.92 + ring_index * 0.18
+		ring.mesh = ring_mesh
+		ring.material_override = burst_material.duplicate()
+		ring.position.y = -0.48 + ring_index * 0.48
+		ring.rotation.x = deg_to_rad(90.0 if ring_index != 1 else 0.0)
+		power_effect.add_child(ring)
+
+	var flash := OmniLight3D.new()
+	flash.light_color = effect_color
+	flash.light_energy = 3.0
+	flash.omni_range = 8.0
+	power_effect.add_child(flash)
+	power_effect_timer = 0.9
 	status_label.text = active_power + " unleashed!"
+
+func _animate_player(delta: float) -> void:
+	if not is_instance_valid(player_body_mesh):
+		return
+	var horizontal_speed := Vector2(player.velocity.x, player.velocity.z).length()
+	if player.is_on_floor() and horizontal_speed > 0.15:
+		walk_phase += delta * (8.0 + horizontal_speed * 0.7)
+		player_body_mesh.position.y = 0.08 + sin(walk_phase * 2.0) * 0.07
+		player_body_mesh.rotation.z = sin(walk_phase) * 0.055
+	else:
+		player_body_mesh.position.y = lerpf(player_body_mesh.position.y, 0.0, minf(1.0, delta * 8.0))
+		player_body_mesh.rotation.z = lerpf(player_body_mesh.rotation.z, 0.0, minf(1.0, delta * 8.0))
+	if not player.is_on_floor():
+		player_body_mesh.rotation.x = lerpf(player_body_mesh.rotation.x, -0.10, minf(1.0, delta * 7.0))
+	else:
+		player_body_mesh.rotation.x = lerpf(player_body_mesh.rotation.x, 0.0, minf(1.0, delta * 9.0))
 
 func _update_power_effect(delta: float) -> void:
 	if power_effect_timer <= 0.0 or not is_instance_valid(power_effect):
 		return
 	power_effect_timer = maxf(0.0, power_effect_timer - delta)
-	var progress := 1.0 - power_effect_timer / 0.65
-	var burst_size := lerpf(0.35, 3.2, progress)
-	power_effect.position = player.position + Vector3(0, 0.9, 0)
+	var progress := 1.0 - power_effect_timer / 0.9
+	power_effect.global_position = player.global_position + Vector3(0, 0.9, 0)
+	var burst_size := lerpf(0.35, 3.4, progress)
 	power_effect.scale = Vector3.ONE * burst_size
-	var burst_material := power_effect.material_override as StandardMaterial3D
-	if burst_material != null:
-		var tint := burst_material.albedo_color
-		tint.a = 0.62 * (1.0 - progress)
-		burst_material.albedo_color = tint
+	power_effect.rotation.y += delta * 3.5
+	for child in power_effect.get_children():
+		if child is MeshInstance3D:
+			var material := child.material_override as StandardMaterial3D
+			if material != null:
+				var tint := material.albedo_color
+				tint.a = 0.92 * (1.0 - progress)
+				material.albedo_color = tint
+		elif child is OmniLight3D:
+			child.light_energy = 3.0 * (1.0 - progress)
 	if power_effect_timer <= 0.0:
 		power_effect.queue_free()
 		power_effect = null
