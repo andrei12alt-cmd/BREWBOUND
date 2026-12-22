@@ -58,6 +58,7 @@ var ingredients: Array[Dictionary] = [
 	{"name":"Fang","form":"Beast","color":Color(0.72,0.56,0.38),"power":"Beast"},
 	{"name":"Fin","form":"Fin/Tail","color":Color(0.25,0.72,0.9),"power":"Water"},
 	{"name":"Horn","form":"Horn","color":Color(0.78,0.7,0.5),"power":"Earth"},
+	{"name":"Eye","form":"Eye","color":Color(0.78,0.82,0.95),"power":"Focus"},
 	{"name":"Shell","form":"Shell","color":Color(0.82,0.68,0.42),"power":"Armor"},
 	{"name":"Slime","form":"Slime","color":Color(0.35,0.9,0.48),"power":"Slime"},
 	{"name":"Mushroom","form":"Mushroom","color":Color(0.68,0.35,0.82),"power":"Poison"},
@@ -141,6 +142,7 @@ var bars_label: Label
 var inventory_panel: Control
 var stat_panel: Control
 var power_form_piece: MeshInstance3D
+var cauldron_world_position := Vector3(0,0,-4) * 3.16227766
 
 func _ready() -> void:
 	_build_world()
@@ -620,7 +622,7 @@ func _build_ui() -> void:
 	_make_button(layer, "◀", Vector2(30,640), Vector2(76,64), _move_left_press, _move_left_release)
 	_make_button(layer, "▶", Vector2(194,640), Vector2(76,64), _move_right_press, _move_right_release)
 	_make_button(layer, "JUMP", Vector2(1060,610), Vector2(150,76), _jump_press)
-	_make_button(layer, "COLLECT", Vector2(900,520), Vector2(150,70), _collect_press)
+	_make_button(layer, "INTERACT", Vector2(900,520), Vector2(150,70), _interact_action)
 	_make_button(layer, "BREW", Vector2(1060,520), Vector2(150,70), _brew_press)
 	_make_button(layer, "POWER", Vector2(900,610), Vector2(150,76), _power_press)
 	_make_button(layer, "PUNCH", Vector2(900,700), Vector2(150,66), func(): punch_requested = true)
@@ -650,6 +652,10 @@ func _move_right_release() -> void:
 	if move_vector.x > 0.0: move_vector.x = 0.0
 func _jump_press() -> void: jump_requested = true
 func _collect_press() -> void: collect_requested = true
+func _interact_action() -> void:
+	if nearby_ingredient != null: _collect_nearby()
+	elif player.global_position.distance_to(cauldron_world_position) <= 9.0: _show_brew_menu()
+	else: status_label.text = "Nothing to interact with nearby."
 func _brew_press() -> void: brew_requested = true
 func _power_press() -> void: attack_requested = true
 
@@ -722,6 +728,15 @@ func _check_level_up() -> void:
 		status_label.text = "LEVEL UP! Level " + str(player_level) + " • +3 stat points"
 	_save_progress()
 
+func _show_brew_menu() -> void:
+	_clear_menu()
+	menu_layer.visible = true
+	gameplay_layer.visible = false
+	_menu_title("CAULDRON","First ingredient = form • second ingredient = element")
+	_menu_button("BREW FIRST TWO ITEMS",func(): _close_overlay(); _brew())
+	_menu_button("INVENTORY",_show_inventory)
+	_menu_button("BACK",_close_overlay)
+
 func _toggle_inventory() -> void:
 	inventory_open = not inventory_open
 	if inventory_open: _show_inventory()
@@ -752,8 +767,9 @@ func _show_stats() -> void:
 	_menu_title("PLAYER STATS","Level "+str(player_level)+" • XP "+str(player_xp)+"/"+str(xp_to_next)+" • Points "+str(stat_points))
 	for stat_name in ["Strength","Speed","Power","Vitality","Stamina","Defense"]:
 		var key := stat_name.to_lower()
-		var value := int(get(key))
-		_menu_button(stat_name+"  "+str(value)+"   +",func(): _spend_stat(key))
+		var property := "speed_stat" if key == "speed" else ("stamina_stat" if key == "stamina" else key)
+		var value := int(get(property))
+		_menu_button(stat_name+"  "+str(value)+"   +",func(): _spend_stat(property))
 	_menu_button("BACK",_close_overlay)
 
 func _spend_stat(key: String) -> void:
@@ -1033,6 +1049,9 @@ func _collect_nearby() -> void:
 	_update_hud()
 
 func _brew() -> void:
+	if player.global_position.distance_to(cauldron_world_position) > 9.0:
+		status_label.text = "Find the cauldron before brewing."
+		return
 	if inventory.size() < 2:
 		status_label.text = "You need two ingredients to brew."
 		return
@@ -1139,6 +1158,38 @@ func _rebuild_form_appearance() -> void:
 			_add_form_piece(crystal, Vector3(-0.48,0.58,0.05), Vector3.ONE, Color(0.78,0.96,1.0), Vector3(0,0,-0.22))
 			_add_form_piece(crystal, Vector3(0.48,0.58,0.05), Vector3.ONE, Color(0.78,0.96,1.0), Vector3(0,0,0.22))
 			_add_form_piece(crystal, Vector3(0,1.0,-0.12), Vector3(0.75,0.85,0.75), accent)
+		"Eye":
+			var eye := SphereMesh.new()
+			eye.radius = 0.28
+			eye.height = 0.56
+			_add_form_piece(eye,Vector3(0,1.0,-0.45),Vector3(1.2,0.8,0.45),accent)
+		"Beast":
+			var fang := CylinderMesh.new()
+			fang.top_radius = 0.02
+			fang.bottom_radius = 0.18
+			fang.height = 0.6
+			_add_form_piece(fang,Vector3(-0.3,0.65,-0.42),Vector3.ONE,accent)
+			_add_form_piece(fang,Vector3(0.3,0.65,-0.42),Vector3.ONE,accent)
+		"Fin/Tail":
+			var tail := PrismMesh.new()
+			tail.size = Vector3(0.65,0.9,0.35)
+			_add_form_piece(tail,Vector3(0,0.0,0.65),Vector3(1.0,1.2,1.6),accent)
+		"Horn":
+			var horn_piece := CylinderMesh.new()
+			horn_piece.top_radius = 0.02
+			horn_piece.bottom_radius = 0.2
+			horn_piece.height = 0.95
+			_add_form_piece(horn_piece,Vector3(0,1.0,-0.1),Vector3.ONE,accent)
+		"Shell":
+			var shell_piece := SphereMesh.new()
+			shell_piece.radius = 0.75
+			shell_piece.height = 1.0
+			_add_form_piece(shell_piece,Vector3(0,0.15,0.45),Vector3(1.2,0.9,0.5),accent)
+		"Wings":
+			var wing_piece := BoxMesh.new()
+			wing_piece.size = Vector3(1.25,0.18,0.62)
+			_add_form_piece(wing_piece,Vector3(-0.8,0.25,0),Vector3.ONE,accent)
+			_add_form_piece(wing_piece,Vector3(0.8,0.25,0),Vector3.ONE,accent)
 
 func _apply_form_movement() -> void:
 	# The first ingredient determines the form and its traversal feel.
@@ -1175,16 +1226,21 @@ func _form_description() -> String:
 	return "wandering"
 
 func _use_power() -> void:
-	if active_power == "None":
-		status_label.text = "Brew a potion first."
+	if current_power.is_empty() or active_power == "None":
+		status_label.text = "You have no power. Brew two ingredients at the cauldron first."
 		return
 	if energy < 18.0:
 		status_label.text = "Not enough energy. Wait to recharge."
 		return
 	energy -= 18.0
+	var power_damage := (22.0 + float(power_stat * 4)) * float(current_power.get("strength",1.0))
+	for bot in bots.duplicate():
+		if is_instance_valid(bot) and player.global_position.distance_to(bot.global_position) <= 7.0:
+			var push := (bot.global_position-player.global_position).normalized()
+			bot.take_damage(power_damage,push*12.0+Vector3.UP*3.0)
 	if is_instance_valid(power_effect):
 		power_effect.queue_free()
-	var effect_color := active_color
+	var effect_color: Color = current_power.get("color",active_color)
 	match active_power:
 		"Fire burst":
 			effect_color = Color(1.0, 0.22, 0.035)
@@ -1606,6 +1662,7 @@ func _show_pause_menu() -> void:
 	_menu_button("RECIPE JOURNAL", _show_journal)
 	_menu_button("SKINS", _show_skins)
 	_menu_button("OPTIONS", _show_options)
+	_menu_button("RESET SAVE", _confirm_reset_save)
 	_menu_button("MAIN MENU", _return_to_title)
 
 func _resume_game() -> void:
@@ -1614,6 +1671,30 @@ func _resume_game() -> void:
 	resume_from_pause = false
 	menu_layer.visible = false
 	gameplay_layer.visible = true
+
+func _confirm_reset_save() -> void:
+	_clear_menu()
+	_menu_title("RESET SAVE?","This clears your level, stats, inventory, coins, power and mission progress.")
+	_menu_button("YES, RESET EVERYTHING",_reset_save)
+	_menu_button("CANCEL",_show_pause_menu)
+
+func _reset_save() -> void:
+	var cfg := ConfigFile.new()
+	cfg.save("user://brewbound_save.cfg")
+	player_level = 1
+	player_xp = 0
+	stat_points = 0
+	strength = 0; speed_stat = 0; power_stat = 0; vitality = 0; stamina_stat = 0; defense = 0
+	inventory.clear(); inventory_counts.clear(); coins = 0
+	current_power.clear(); active_form = "Wanderer"; active_power = "None"
+	active_color = selected_skin_color
+	mission_completed.clear(); mission_active = false
+	health = 100.0; max_health = 100.0; stamina = 100.0; max_stamina = 100.0; energy = 100.0; energy_max = 100.0
+	_apply_power_color()
+	_rebuild_form_appearance()
+	_save_progress()
+	_show_pause_menu()
+	_update_hud()
 
 func _return_to_title() -> void:
 	game_started = false
