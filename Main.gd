@@ -41,6 +41,7 @@ var camera_last_touch := Vector2.ZERO
 var power_effect: Node3D
 var power_effect_timer := 0.0
 var player_body_mesh: MeshInstance3D
+var form_details_root: Node3D
 var walk_phase := 0.0
 var texture_seed := 17
 
@@ -99,28 +100,40 @@ func _build_world() -> void:
 	add_child(sun)
 
 	# Large continuous ground gives the player room to explore between regions.
-	_add_ground(Vector3(0,-0.5,0), Vector3(112,1,112), Color(0.20,0.39,0.24), "Basin grass")
+	_add_ground(Vector3(0,-0.5,0), Vector3(180,1,180), Color(0.20,0.39,0.24), "Basin grass")
 	# Region clearings and landmarks are arranged around the starting cauldron.
-	_add_region_patch(Vector3(0,0.015,0), Vector2(25,22), Color(0.25,0.46,0.27), "Greenheart Meadow")
-	_add_region_patch(Vector3(-29,0.02,-13), Vector2(27,31), Color(0.13,0.32,0.18), "Whisperwood")
-	_add_region_patch(Vector3(29,0.025,-15), Vector2(28,30), Color(0.27,0.43,0.43), "Crystal Creek")
-	_add_region_patch(Vector3(-28,0.03,27), Vector2(29,26), Color(0.28,0.36,0.22), "Murkfen Marsh")
-	_add_region_patch(Vector3(28,0.035,27), Vector2(30,27), Color(0.42,0.29,0.18), "Ember Ridge")
-	_add_region_patch(Vector3(0,0.04,-43), Vector2(34,17), Color(0.39,0.43,0.48), "Skyglass Cliffs")
+	_add_region_patch(Vector3(0,0.015,0), Vector2(30,28), Color(0.25,0.46,0.27), "Greenheart Meadow")
+	_add_region_patch(Vector3(-32,0.02,-16), Vector2(34,38), Color(0.13,0.32,0.18), "Whisperwood")
+	_add_region_patch(Vector3(32,0.025,-17), Vector2(36,38), Color(0.27,0.43,0.43), "Crystal Creek")
+	_add_region_patch(Vector3(-32,0.03,32), Vector2(36,34), Color(0.28,0.36,0.22), "Murkfen Marsh")
+	_add_region_patch(Vector3(32,0.035,32), Vector2(38,36), Color(0.42,0.29,0.18), "Ember Ridge")
+	_add_region_patch(Vector3(0,0.04,-48), Vector2(42,22), Color(0.39,0.43,0.48), "Skyglass Cliffs")
+	# New outer frontier zones expand the world beyond the starting basin.
+	_add_region_patch(Vector3(-66,0.045,0), Vector2(30,34), Color(0.22,0.39,0.31), "Sunken Gardens")
+	_add_region_patch(Vector3(66,0.05,0), Vector2(34,32), Color(0.38,0.25,0.17), "Ashen Hollow")
+	_add_region_patch(Vector3(0,0.055,66), Vector2(38,32), Color(0.29,0.35,0.48), "Windscar Plateau")
+	_add_region_patch(Vector3(0,0.06,-76), Vector2(38,28), Color(0.28,0.38,0.27), "Moonlit Grove")
 
 	# Curving paths connect the safe starting meadow to the first resource regions.
 	_add_path(Vector3(0,0.06,0), Vector3(-28,0.06,-13), 4.2)
 	_add_path(Vector3(0,0.065,0), Vector3(29,0.065,-15), 4.2)
 	_add_path(Vector3(0,0.07,0), Vector3(-28,0.07,27), 4.2)
 	_add_path(Vector3(0,0.075,0), Vector3(28,0.075,27), 4.2)
-	_add_path(Vector3(0,0.08,-3), Vector3(0,0.08,-42), 4.0)
+	_add_path(Vector3(0,0.08,-3), Vector3(0,0.08,-48), 4.0)
+	_add_path(Vector3(-4,0.08,0), Vector3(-66,0.08,0), 4.6)
+	_add_path(Vector3(4,0.08,0), Vector3(66,0.08,0), 4.6)
+	_add_path(Vector3(0,0.08,4), Vector3(0,0.08,66), 4.6)
+	_add_path(Vector3(0,0.08,-5), Vector3(0,0.08,-76), 4.6)
 
 	# Water features and natural obstacles make the regions feel distinct.
 	_add_water(Vector3(31,0.16,-15), Vector2(12,20), Color(0.12,0.48,0.60,0.82))
 	_add_water(Vector3(-29,0.13,29), Vector2(15,12), Color(0.20,0.43,0.34,0.86))
 	_add_rock_cluster(Vector3(27,0,34), 5, Color(0.34,0.29,0.25))
 	_add_rock_cluster(Vector3(-40,0,-22), 4, Color(0.28,0.32,0.27))
-	_add_rock_cluster(Vector3(0,0,-48), 6, Color(0.43,0.46,0.50))
+	_add_rock_cluster(Vector3(0,0,-55), 6, Color(0.43,0.46,0.50))
+	_add_rock_cluster(Vector3(72,0,8), 8, Color(0.34,0.25,0.20))
+	_add_rock_cluster(Vector3(-72,0,-8), 7, Color(0.24,0.34,0.29))
+	_add_rock_cluster(Vector3(8,0,76), 7, Color(0.35,0.39,0.48))
 
 	# Starting cauldron and nearby starter ingredients.
 	_add_cauldron(Vector3(0,0,-4))
@@ -137,7 +150,7 @@ func _build_world() -> void:
 		_spawn_ingredient(Vector3(-28 + randf_range(-7,7),0.8,27 + randf_range(-7,7)), ingredients[(i+2) % 5])
 		_spawn_ingredient(Vector3(28 + randf_range(-7,7),0.8,27 + randf_range(-7,7)), ingredients[(i+3) % 5])
 
-	for pos in [Vector3(-9,0,-15), Vector3(-16,0,-6), Vector3(-37,0,-12), Vector3(-35,0,-28), Vector3(18,0,-26), Vector3(39,0,-23), Vector3(41,0,-7), Vector3(-39,0,17), Vector3(-17,0,38), Vector3(14,0,38), Vector3(39,0,37), Vector3(-10,0,-48), Vector3(11,0,-48)]:
+	for pos in [Vector3(-9,0,-15), Vector3(-16,0,-6), Vector3(-37,0,-12), Vector3(-35,0,-28), Vector3(18,0,-26), Vector3(39,0,-23), Vector3(41,0,-7), Vector3(-39,0,17), Vector3(-17,0,38), Vector3(14,0,38), Vector3(39,0,37), Vector3(-10,0,-53), Vector3(11,0,-53), Vector3(-70,0,-12), Vector3(-60,0,12), Vector3(60,0,-13), Vector3(72,0,15), Vector3(-13,0,64), Vector3(15,0,68), Vector3(-14,0,-77), Vector3(14,0,-77)]:
 		_add_tree(pos)
 
 	# Locked routes are visual landmarks, not hard level barriers yet.
@@ -149,7 +162,11 @@ func _build_world() -> void:
 	_add_region_sign(Vector3(29,0,-4), "CRYSTAL CREEK  •  FINDS & FLOW")
 	_add_region_sign(Vector3(-28,0,15), "MURKFEN MARSH  •  SLIME & SHELL")
 	_add_region_sign(Vector3(28,0,15), "EMBER RIDGE  •  DANGEROUS")
-	_add_region_sign(Vector3(0,0,-31), "SKYGLASS CLIFFS  •  NEEDS STRONG FLIGHT")
+	_add_region_sign(Vector3(0,0,-36), "SKYGLASS CLIFFS  •  NEEDS STRONG FLIGHT")
+	_add_region_sign(Vector3(-66,0,-17), "SUNKEN GARDENS  •  HIDDEN SPRINGS")
+	_add_region_sign(Vector3(66,0,-17), "ASHEN HOLLOW  •  OLD FORGE")
+	_add_region_sign(Vector3(0,0,48), "WINDSCAR PLATEAU  •  HIGH WINDS")
+	_add_region_sign(Vector3(0,0,-61), "MOONLIT GROVE  •  LOST TRAILS")
 
 func _add_ground(pos: Vector3, dimensions: Vector3, tint: Color, label: String) -> void:
 	var body := StaticBody3D.new()
@@ -364,6 +381,9 @@ func _build_player() -> void:
 	body_mesh.name = "Body"
 	player_body_mesh = body_mesh
 	player.add_child(body_mesh)
+	form_details_root = Node3D.new()
+	form_details_root.name = "FormDetails"
+	player.add_child(form_details_root)
 	var collision := CollisionShape3D.new()
 	var capsule_shape := CapsuleShape3D.new()
 	capsule_shape.radius = 0.48
@@ -550,6 +570,7 @@ func _brew() -> void:
 	mat.emission_enabled = true
 	mat.emission = active_color * 0.12
 	body_mesh.material_override = mat
+	_rebuild_form_appearance()
 	inventory.remove_at(0)
 	inventory.remove_at(0)
 	collected_data.remove_at(0)
@@ -558,6 +579,83 @@ func _brew() -> void:
 	status_label.text = "Brewed " + active_form + " — " + _form_description() + " | " + active_power + "!"
 	_update_hud()
 
+
+
+func _add_form_piece(mesh: Mesh, piece_position: Vector3, piece_scale: Vector3, tint: Color, piece_rotation: Vector3 = Vector3.ZERO) -> void:
+	var piece := MeshInstance3D.new()
+	piece.mesh = mesh
+	piece.position = piece_position
+	piece.scale = piece_scale
+	piece.rotation = piece_rotation
+	var material := StandardMaterial3D.new()
+	material.albedo_color = tint
+	material.roughness = 0.62
+	material.metallic = 0.08
+	material.emission_enabled = true
+	material.emission = tint * 0.10
+	piece.material_override = material
+	form_details_root.add_child(piece)
+
+
+func _rebuild_form_appearance() -> void:
+	if not is_instance_valid(form_details_root):
+		return
+	for child in form_details_root.get_children():
+		child.queue_free()
+	var accent := active_color.lightened(0.18)
+	var dark := active_color.darkened(0.28)
+	match active_form:
+		"Sproutling":
+			# Leaf ears and a pair of small vine fronds.
+			var leaf := SphereMesh.new()
+			leaf.radius = 0.42
+			leaf.height = 0.9
+			_add_form_piece(leaf, Vector3(-0.43,0.72,0), Vector3(0.48,1.0,0.20), accent, Vector3(0,0,-0.55))
+			_add_form_piece(leaf, Vector3(0.43,0.72,0), Vector3(0.48,1.0,0.20), accent, Vector3(0,0,0.55))
+			var bud := SphereMesh.new()
+			bud.radius = 0.28
+			bud.height = 0.5
+			_add_form_piece(bud, Vector3(0,1.0,-0.34), Vector3(1.0,1.2,0.8), Color(0.95,0.72,0.22))
+		"Skyling":
+			# Broad feather-like wings give the air form a wider silhouette.
+			var wing := BoxMesh.new()
+			wing.size = Vector3(1.15,0.22,0.72)
+			_add_form_piece(wing, Vector3(-0.83,0.22,0), Vector3(1.0,1.0,1.0), accent, Vector3(0,0,-0.28))
+			_add_form_piece(wing, Vector3(0.83,0.22,0), Vector3(1.0,1.0,1.0), accent, Vector3(0,0,0.28))
+			var feather := SphereMesh.new()
+			feather.radius = 0.34
+			feather.height = 0.7
+			_add_form_piece(feather, Vector3(0,0.83,-0.08), Vector3(0.65,1.25,0.65), Color(0.85,0.94,1.0))
+		"Cinder beast":
+			# Two swept horns and glowing shoulder spikes.
+			var horn := CylinderMesh.new()
+			horn.top_radius = 0.02
+			horn.bottom_radius = 0.20
+			horn.height = 0.85
+			_add_form_piece(horn, Vector3(-0.34,0.93,-0.04), Vector3.ONE, Color(0.30,0.13,0.09), Vector3(0,0,-0.38))
+			_add_form_piece(horn, Vector3(0.34,0.93,-0.04), Vector3.ONE, Color(0.30,0.13,0.09), Vector3(0,0,0.38))
+			var spike := SphereMesh.new()
+			spike.radius = 0.34
+			spike.height = 0.62
+			_add_form_piece(spike, Vector3(-0.48,0.18,0.18), Vector3(0.75,1.0,0.75), accent)
+			_add_form_piece(spike, Vector3(0.48,0.18,0.18), Vector3(0.75,1.0,0.75), accent)
+		"Shellback":
+			# A raised armored shell and visible side plates.
+			var shell := SphereMesh.new()
+			shell.radius = 0.78
+			shell.height = 1.25
+			_add_form_piece(shell, Vector3(0,0.12,0.34), Vector3(1.28,0.92,0.68), dark)
+			var plate := BoxMesh.new()
+			plate.size = Vector3(0.42,0.48,0.52)
+			for side in [-1.0,1.0]:
+				_add_form_piece(plate, Vector3(side * 0.48,-0.28,0.10), Vector3.ONE, accent, Vector3(0,0,side * 0.18))
+		"Frostling":
+			# Crystal shards rise from the shoulders and crown.
+			var crystal := PrismMesh.new()
+			crystal.size = Vector3(0.48,0.95,0.42)
+			_add_form_piece(crystal, Vector3(-0.48,0.58,0.05), Vector3.ONE, Color(0.78,0.96,1.0), Vector3(0,0,-0.22))
+			_add_form_piece(crystal, Vector3(0.48,0.58,0.05), Vector3.ONE, Color(0.78,0.96,1.0), Vector3(0,0,0.22))
+			_add_form_piece(crystal, Vector3(0,1.0,-0.12), Vector3(0.75,0.85,0.75), accent)
 
 func _apply_form_movement() -> void:
 	# The first ingredient determines the form and its traversal feel.
