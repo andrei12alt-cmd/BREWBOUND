@@ -42,12 +42,37 @@ var power_effect: Node3D
 var power_effect_timer := 0.0
 var player_body_mesh: MeshInstance3D
 var walk_phase := 0.0
+var texture_seed := 17
 
 func _ready() -> void:
 	_build_world()
 	_build_player()
 	_build_ui()
 	_update_hud()
+
+
+func _make_surface_texture(base: Color, variation: float, frequency: float) -> Texture2D:
+	# Small seamless-looking noise texture generated at runtime; no external files needed.
+	var noise := FastNoiseLite.new()
+	noise.seed = texture_seed
+	texture_seed += 31
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.045 * frequency
+	noise.fractal_octaves = 3
+	noise.fractal_gain = 0.52
+	var image := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	for y in range(128):
+		for x in range(128):
+			var n := noise.get_noise_2d(float(x), float(y))
+			var shade := 1.0 + n * variation
+			var fleck := 0.94 if ((x * 13 + y * 7) % 29) < 3 else 1.0
+			image.set_pixel(x, y, Color(
+				clampf(base.r * shade * fleck, 0.0, 1.0),
+				clampf(base.g * shade * fleck, 0.0, 1.0),
+				clampf(base.b * shade * fleck, 0.0, 1.0),
+				base.a
+			))
+	return ImageTexture.create_from_image(image)
 
 func _build_world() -> void:
 	# First playable world: The Verdant Basin, a connected island with natural progression gates.
@@ -135,6 +160,8 @@ func _add_ground(pos: Vector3, dimensions: Vector3, tint: Color, label: String) 
 	mesh.mesh = shape_mesh
 	var material := StandardMaterial3D.new()
 	material.albedo_color = tint
+	material.albedo_texture = _make_surface_texture(tint, 0.22, 1.0)
+	material.roughness = 0.92
 	mesh.material_override = material
 	body.add_child(mesh)
 	var collision := CollisionShape3D.new()
@@ -153,6 +180,8 @@ func _add_region_patch(pos: Vector3, dimensions: Vector2, tint: Color, label: St
 	patch.mesh = mesh
 	var material := StandardMaterial3D.new()
 	material.albedo_color = tint
+	material.albedo_texture = _make_surface_texture(tint, 0.28, 1.7)
+	material.roughness = 0.95
 	patch.material_override = material
 	patch.position = pos
 	add_child(patch)
@@ -165,6 +194,8 @@ func _add_path(from_pos: Vector3, to_pos: Vector3, width: float) -> void:
 	path.mesh = mesh
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color(0.52,0.42,0.27)
+	material.albedo_texture = _make_surface_texture(Color(0.52,0.42,0.27), 0.18, 1.2)
+	material.roughness = 1.0
 	path.material_override = material
 	path.position = midpoint
 	path.look_at(to_pos, Vector3.UP)
@@ -194,6 +225,8 @@ func _add_rock_cluster(center: Vector3, count: int, tint: Color) -> void:
 		rock.mesh = mesh
 		var material := StandardMaterial3D.new()
 		material.albedo_color = tint
+		material.albedo_texture = _make_surface_texture(tint, 0.34, 2.2)
+		material.roughness = 0.96
 		rock.material_override = material
 		rock.position = center + Vector3(randf_range(-4,4),mesh.radius * 0.45,randf_range(-4,4))
 		rock.scale = Vector3(1.2,0.8,1.0)
@@ -244,6 +277,8 @@ func _add_tree(pos: Vector3) -> void:
 	trunk.mesh = trunk_mesh
 	var bark := StandardMaterial3D.new()
 	bark.albedo_color = Color(0.28,0.17,0.10)
+	bark.albedo_texture = _make_surface_texture(Color(0.28,0.17,0.10), 0.38, 2.8)
+	bark.roughness = 1.0
 	trunk.material_override = bark
 	trunk.position = pos + Vector3(0,1.3,0)
 	add_child(trunk)
@@ -254,6 +289,8 @@ func _add_tree(pos: Vector3) -> void:
 	crown.mesh = crown_mesh
 	var leaves := StandardMaterial3D.new()
 	leaves.albedo_color = Color(0.12,0.42,0.20)
+	leaves.albedo_texture = _make_surface_texture(Color(0.12,0.42,0.20), 0.32, 2.0)
+	leaves.roughness = 0.88
 	crown.material_override = leaves
 	crown.position = pos + Vector3(0,3.0,0)
 	add_child(crown)
@@ -267,6 +304,9 @@ func _add_cauldron(pos: Vector3) -> void:
 	pot.mesh = mesh
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.12,0.15,0.18)
+	mat.albedo_texture = _make_surface_texture(Color(0.12,0.15,0.18), 0.20, 2.4)
+	mat.metallic = 0.48
+	mat.roughness = 0.38
 	pot.material_override = mat
 	pot.position = pos + Vector3(0,0.45,0)
 	add_child(pot)
@@ -294,6 +334,8 @@ func _spawn_ingredient(pos: Vector3, data: Dictionary) -> void:
 	mesh_instance.mesh = mesh
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = data.color
+	mat.albedo_texture = _make_surface_texture(data.color, 0.14, 3.0)
+	mat.roughness = 0.42
 	mat.emission_enabled = true
 	mat.emission = data.color * 0.22
 	mesh_instance.material_override = mat
