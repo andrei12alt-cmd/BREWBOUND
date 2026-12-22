@@ -17,6 +17,7 @@ var owner_game: Node
 var health_fill: MeshInstance3D
 var knockback_velocity := Vector3.ZERO
 var is_dead := false
+var stun_timer := 0.0
 
 func configure(kind: String, mission_number: int, player_ref: Node3D, game_ref: Node) -> void:
 	bot_type = kind
@@ -97,6 +98,11 @@ func _physics_process(delta: float) -> void:
 	if is_dead:
 		return
 	attack_timer = maxf(0.0, attack_timer - delta)
+	if stun_timer>0.0:
+		stun_timer=maxf(0.0,stun_timer-delta)
+		velocity=Vector3.ZERO
+		move_and_slide()
+		return
 	var desired := Vector3.ZERO
 	if is_instance_valid(target) and global_position.distance_to(target.global_position) <= detection_range:
 		var offset: Vector3 = target.global_position - global_position
