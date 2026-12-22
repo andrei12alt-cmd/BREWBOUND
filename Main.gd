@@ -45,6 +45,21 @@ var jump_requested := false
 var collect_requested := false
 var brew_requested := false
 var attack_requested := false
+var block_held := false
+var block_started_at := -10.0
+var dash_timer := 0.0
+var dash_cooldown := 0.0
+var dash_direction := Vector3.ZERO
+var dash_iframes := 0.0
+var guard_stun_timer := 0.0
+var locked_bot: BotAI
+var ultimate_meter := 0.0
+var ultimate_bar: ProgressBar
+var combo_count := 0
+var combo_idle_timer := 0.0
+var best_combo := 0
+var combo_reward_tier := 0
+var big_map_open := false
 var energy := 100.0
 var energy_label: Label
 var inventory_label: Label
@@ -632,7 +647,13 @@ func _build_ui() -> void:
 	minimap_control.size = Vector2(190,190)
 	minimap_control.target = player
 	minimap_control.visible = minimap_enabled
+	minimap_control.gui_input.connect(func(event: InputEvent):
+		if event is InputEventScreenTouch and event.pressed:
+			_show_big_map()
+	)
 	layer.add_child(minimap_control)
+	ultimate_bar = _make_hud_bar(layer,Vector2(460,86),Color(0.76,0.35,1.0))
+	ultimate_bar.size = Vector2(280,10)
 
 	_make_button(layer, "▲", Vector2(112,560), Vector2(76,70), _move_up_press, _move_up_release)
 	_make_button(layer, "▼", Vector2(112,640), Vector2(76,64), _move_down_press, _move_down_release)
@@ -644,6 +665,11 @@ func _build_ui() -> void:
 	_make_button(layer, "POWER", Vector2(900,610), Vector2(150,76), _power_press)
 	_make_button(layer, "PUNCH", Vector2(900,700), Vector2(150,66), func(): punch_requested = true)
 	_make_button(layer, "SPRINT", Vector2(1060,700), Vector2(150,66), func(): sprint_held = true, func(): sprint_held = false)
+	_make_button(layer, "DASH", Vector2(760,700), Vector2(126,66), _dash)
+	_make_button(layer, "BLOCK", Vector2(760,620), Vector2(126,66), _block_press, _block_release)
+	_make_button(layer, "LOCK", Vector2(760,540), Vector2(126,66), _toggle_lock)
+	_make_button(layer, "ULTIMATE", Vector2(760,460), Vector2(126,66), _use_ultimate)
+	_make_button(layer, "JOURNAL", Vector2(900,305), Vector2(150,54), _show_journal)
 	_make_button(layer, "INVENTORY", Vector2(900,445), Vector2(150,60), _toggle_inventory)
 	_make_button(layer, "STATS", Vector2(1060,445), Vector2(150,60), _toggle_stats)
 	_make_button(layer, "1 • HP", Vector2(900,375), Vector2(100,54), func(): _use_hotbar(0))
@@ -680,6 +706,131 @@ func _interact_action() -> void:
 func _brew_press() -> void: brew_requested = true
 func _power_press() -> void: attack_requested = true
 
+func _dash() -> void:
+	if dash_cooldown > 0.0 or dash_timer > 0.0 or stamina < 20.0 or guard_stun_timer > 0.0: return
+	var v := move_vector.limit_length(1.0)
+	var d := Vector3(v.x,0,v.y).rotated(Vector3.UP,camera_yaw)
+	if locked_bot != null and is_instance_valid(locked_bot):
+		var toward := (locked_bot.global_position-player.global_position)
+		toward.y = 0.0
+		d = -toward.normalized() if v.length() < 0.1 else (-toward.normalized()*v.y + toward.normalized().cross(Vector3.UP)*v.x)
+	if d.length() < 0.1: d = player.global_transform.basis.z
+	dash_direction = d.normalized()
+	dash_timer = 0.28
+	dash_iframes = 0.35
+	dash_cooldown = 0.6
+	stamina -= 20.0
+	stamina_regen_delay = 1.0
+	punch_requested = false
+	punch_combo = 0
+	_spawn_combat_burst(Color(0.55,0.9,1.0),1.3)
+
+func _block_press() -> void:
+	if dash_timer <= 0.0 and guard_stun_timer <= 0.0:
+		if not block_held: block_started_at = world_time
+		block_held = true
+		status_label.text = "BLOCK"
+func _block_release() -> void: block_held = false
+
+func _toggle_lock() -> void:
+	if locked_bot != null and is_instance_valid(locked_bot):
+		var targets := _visible_lock_targets()
+		if targets.size() > 1:
+			locked_bot = targets[(targets.find(locked_bot)+1)%targets.size()]
+		else: locked_bot = null
+	else:
+		var targets := _visible_lock_targets()
+		if not targets.is_empty(): locked_bot = targets[0]
+	status_label.text = "LOCKED: "+locked_bot.bot_type if is_instance_valid(locked_bot) else "LOCK OFF"
+
+func _visible_lock_targets() -> Array:
+	var found: Array = []
+	for bot in bots:
+		if is_instance_valid(bot) and not bot.is_dead and player.global_position.distance_to(bot.global_position) <= 20.0: found.append(bot)
+	found.sort_custom(func(a: BotAI,b: BotAI): return player.global_position.distance_to(a.global_position) < player.global_position.distance_to(b.global_position))
+	return found
+
+func _add_combo() -> void:
+	combo_count += 1
+	best_combo = maxi(best_combo,combo_count)
+	combo_idle_timer = 3.0
+	var tier := 0
+	if combo_count >= 100: tier=4
+	elif combo_count >= 50: tier=3
+	elif combo_count >= 25: tier=2
+	elif combo_count >= 10: tier=1
+	if tier > combo_reward_tier:
+		var bonus := [0,10,25,50,100][tier]
+		player_xp += int(round(25.0*float(bonus)/100.0))
+		coins += bonus
+		if tier >= 3: stamina=minf(max_stamina,stamina+max_stamina*0.25)
+		if tier >= 4: health=minf(max_health,health+max_health*0.25)
+		combo_reward_tier=tier
+		_check_level_up()
+
+func _spawn_combat_burst(tint: Color, radius: float) -> void:
+	var fx := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius=0.55
+	sphere.height=1.1
+	fx.mesh=sphere
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color=Color(tint.r,tint.g,tint.b,0.65)
+	mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.emission_enabled=true
+	mat.emission=tint
+	fx.material_override=mat
+	fx.position=player.global_position+Vector3.UP
+	add_child(fx)
+	var tw:=create_tween()
+	tw.tween_property(fx,"scale",Vector3.ONE*radius*3.0,0.28)
+	tw.parallel().tween_property(fx,"modulate:a",0.0,0.28)
+	tw.tween_callback(fx.queue_free)
+
+func _use_ultimate() -> void:
+	if ultimate_meter < 100.0:
+		status_label.text="ULTIMATE NOT READY"
+		return
+	ultimate_meter=0.0
+	var element:=str(current_power.get("element","Impact"))
+	var tint:=Color(0.85,0.9,1.0)
+	match element:
+		"Fire": tint=Color(1.0,0.22,0.04)
+		"Ice": tint=Color(0.25,0.82,1.0)
+		"Electric": tint=Color(1.0,0.9,0.18)
+		"Poison": tint=Color(0.55,0.9,0.22)
+		"Earth": tint=Color(0.58,0.43,0.27)
+		"Slime": tint=Color(0.3,1.0,0.42)
+		"Air": tint=Color(0.7,0.94,1.0)
+	_spawn_combat_burst(tint,3.0)
+	for bot in bots.duplicate():
+		if is_instance_valid(bot) and not bot.is_dead and player.global_position.distance_to(bot.global_position)<=13.0:
+			var push:Vector3=(bot.global_position-player.global_position).normalized()
+			bot.take_damage(45.0+float(power_stat*8),push*22.0+Vector3.UP*8.0)
+			_add_combo()
+			if element=="Ice": bot.stun_timer=3.0
+			elif element=="Rock" or element=="Earth": bot.stun_timer=1.8
+	status_label.text=element+" ULTIMATE!"
+
+func _show_big_map() -> void:
+	if big_map_open: return
+	big_map_open=true
+	game_started=false
+	_clear_menu()
+	_menu_title("WORLD MAP","Hub • Mission regions • Current objective")
+	var info:=Label.new()
+	info.text="HUB: Greenheart Meadow\nMISSION: "+str(mission_index+1)+"\nCAULDRON: Central hub\nObjective: follow the mission tracker"
+	info.custom_minimum_size=Vector2(360,180)
+	info.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	menu_content.add_child(info)
+	_menu_button("CLOSE MAP",func():
+		big_map_open=false
+		menu_layer.visible=false
+		gameplay_layer.visible=true
+		game_started=true
+	)
+	menu_layer.visible=true
+
 
 func _apply_power_color() -> void:
 	var body := player.get_node_or_null("Body") as MeshInstance3D
@@ -713,7 +864,7 @@ func _spawn_bot_wave(kind: String, amount: int) -> void:
 		bots.append(bot)
 
 func _punch() -> void:
-	if punch_cooldown > 0.0: return
+	if punch_cooldown > 0.0 or dash_timer > 0.0 or block_held or guard_stun_timer > 0.0: return
 	punch_cooldown = 0.32
 	punch_combo = (punch_combo % 4) + 1 if punch_combo_timer > 0.0 else 1
 	punch_combo_timer = 0.85
@@ -729,6 +880,8 @@ func _punch() -> void:
 			var toward := bot.global_position - player.global_position
 			if toward.dot(-player.global_transform.basis.z) > 0.15:
 				bot.take_damage(damage,-player.global_transform.basis.z * knock + Vector3.UP * 2.0)
+				_add_combo()
+				ultimate_meter=minf(100.0,ultimate_meter+2.0)
 				var damage_text := Label3D.new()
 				damage_text.text = str(int(damage))
 				damage_text.position = bot.global_position + Vector3(0,1.8,0)
@@ -743,8 +896,33 @@ func _punch() -> void:
 	status_label.text = "Punch combo " + str(punch_combo) + "  •  " + str(int(damage)) + " damage" if hit_count > 0 else "Punch combo " + str(punch_combo)
 
 func bot_attack_player(amount: float, kind: String) -> void:
+	if dash_iframes > 0.0:
+		status_label.text="DODGE!"
+		return
+	if block_held and guard_stun_timer<=0.0:
+		if world_time-block_started_at<=0.25:
+			status_label.text="PARRY!"
+			_spawn_combat_burst(Color(1.0,0.9,0.35),1.5)
+			_add_combo()
+			ultimate_meter=minf(100.0,ultimate_meter+10.0)
+			for enemy in bots:
+				if is_instance_valid(enemy) and enemy.global_position.distance_to(player.global_position)<4.5: enemy.stun_timer=2.0
+			return
+		stamina=maxf(0.0,stamina-amount*0.8)
+		health=maxf(0.0,health-amount*0.30)
+		combo_count=0
+		combo_reward_tier=0
+		if stamina<=0.0:
+			block_held=false
+			guard_stun_timer=1.5
+			status_label.text="GUARD BREAK"
+		else: status_label.text="BLOCK"
+		return
 	var reduced := clampf(float(defense) * 0.01,0.0,0.60)
 	health = maxf(0.0,health - amount * (1.0-reduced))
+	ultimate_meter=minf(100.0,ultimate_meter+3.0)
+	combo_count=0
+	combo_reward_tier=0
 	status_label.text = kind + " hit you!"
 	if health <= 0.0:
 		health = max_health
@@ -1092,19 +1270,6 @@ func _button_style(color: Color) -> StyleBoxFlat:
 func _unhandled_input(event: InputEvent) -> void:
 	if not game_started:
 		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		match event.keycode:
-			KEY_ESCAPE: _pause_game()
-			KEY_TAB: _toggle_inventory()
-			KEY_C: _toggle_stats()
-			KEY_E: _collect_nearby()
-			KEY_F: _use_power()
-			KEY_1,KEY_2,KEY_3,KEY_4,KEY_5: _use_hotbar(event.keycode - KEY_1)
-	if event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			_punch()
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			_use_power()
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			if event.position.x < get_viewport().get_visible_rect().size.x * 0.45:
@@ -1150,14 +1315,18 @@ func _physics_process(delta: float) -> void:
 		world_environment.ambient_light_energy = 0.48 + (sin(day_cycle) + 1.0) * 0.25
 	if not game_started:
 		return
-	var input_vector := move_vector
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): input_vector.x -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): input_vector.x += 1.0
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): input_vector.y -= 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): input_vector.y += 1.0
-	input_vector = input_vector.limit_length(1.0)
+	var input_vector := move_vector.limit_length(1.0)
 	var direction := Vector3(input_vector.x,0,input_vector.y).rotated(Vector3.UP, camera_yaw)
-	var sprinting := (sprint_held or Input.is_key_pressed(KEY_SHIFT)) and not sprint_exhausted
+	dash_cooldown=maxf(0.0,dash_cooldown-delta)
+	dash_timer=maxf(0.0,dash_timer-delta)
+	dash_iframes=maxf(0.0,dash_iframes-delta)
+	guard_stun_timer=maxf(0.0,guard_stun_timer-delta)
+	combo_idle_timer=maxf(0.0,combo_idle_timer-delta)
+	if combo_idle_timer<=0.0:
+		combo_count=0
+		combo_reward_tier=0
+	if locked_bot!=null and (not is_instance_valid(locked_bot) or locked_bot.is_dead or player.global_position.distance_to(locked_bot.global_position)>25.0): locked_bot=null
+	var sprinting := sprint_held and not sprint_exhausted and not block_held and dash_timer<=0.0 and guard_stun_timer<=0.0
 	if sprinting and stamina > 0.0 and input_vector.length() > 0.05:
 		stamina = maxf(0.0,stamina - delta * (22.0 + stamina_stat * 1.5))
 		stamina_regen_delay = 1.0
@@ -1174,8 +1343,16 @@ func _physics_process(delta: float) -> void:
 		camera.fov = lerpf(camera.fov,86.0 if sprinting else 75.0,delta * 5.0)
 	var walk_speed := 6.0 + speed_stat * 0.25
 	var actual_speed := walk_speed * (1.6 if sprinting else 1.0)
-	player.velocity.x = direction.x * actual_speed
-	player.velocity.z = direction.z * actual_speed
+	if block_held: actual_speed*=0.32
+	if guard_stun_timer>0.0: actual_speed=0.0
+	if dash_timer>0.0:
+		player.velocity.x=dash_direction.x*19.0
+		player.velocity.z=dash_direction.z*19.0
+	else:
+		player.velocity.x=direction.x*actual_speed
+		player.velocity.z=direction.z*actual_speed
+	if locked_bot!=null and is_instance_valid(locked_bot):
+		player.look_at(Vector3(locked_bot.global_position.x,player.global_position.y,locked_bot.global_position.z),Vector3.UP)
 	if player.is_on_floor():
 		jump_count = 0
 	if jump_requested or Input.is_action_just_pressed("ui_accept"):
@@ -1210,8 +1387,9 @@ func _physics_process(delta: float) -> void:
 	_update_power_effect(delta)
 	energy = minf(energy_max,energy + delta * 3.0)
 	_update_hud()
-	if Input.is_key_pressed(KEY_E):
-		_interact_action()
+	if dash_timer>0.0: sprint_held=false
+	if locked_bot!=null and is_instance_valid(locked_bot):
+		status_label.text="LOCK • "+locked_bot.bot_type+" • "+str(int(locked_bot.health))
 
 func _collect_nearby() -> void:
 	if nearby_ingredient == null or not is_instance_valid(nearby_ingredient):
@@ -1431,6 +1609,8 @@ func _use_power() -> void:
 		if is_instance_valid(bot) and player.global_position.distance_to(bot.global_position) <= 7.0:
 			var push := (bot.global_position-player.global_position).normalized()
 			bot.take_damage(power_damage,push*12.0+Vector3.UP*3.0)
+			_add_combo()
+			ultimate_meter=minf(100.0,ultimate_meter+4.0)
 	if is_instance_valid(power_effect):
 		power_effect.queue_free()
 	var effect_color: Color = current_power.get("color",active_color)
@@ -1564,6 +1744,7 @@ func _update_hud() -> void:
 	if is_instance_valid(bars_label):
 		bars_label.text = "HP " + str(int(health)) + "/" + str(int(max_health)) + "    ST " + str(int(stamina)) + "/" + str(int(max_stamina)) + "    EN " + str(int(energy)) + "/" + str(int(energy_max)) + "    XP " + str(player_xp) + "/" + str(xp_to_next)
 	if is_instance_valid(health_bar): health_bar.value = health / max_health * 100.0
+	if is_instance_valid(ultimate_bar): ultimate_bar.value = ultimate_meter
 	if is_instance_valid(stamina_bar): stamina_bar.value = stamina / max_stamina * 100.0
 	if is_instance_valid(energy_bar): energy_bar.value = energy / energy_max * 100.0
 	if is_instance_valid(xp_bar): xp_bar.value = float(player_xp) / float(xp_to_next) * 100.0
