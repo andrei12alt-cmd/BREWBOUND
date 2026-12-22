@@ -55,6 +55,7 @@ var guard_stun_timer := 0.0
 var locked_bot: BotAI
 var ultimate_meter := 0.0
 var ultimate_bar: ProgressBar
+var combo_label: Label
 var combo_count := 0
 var combo_idle_timer := 0.0
 var best_combo := 0
@@ -654,6 +655,7 @@ func _build_ui() -> void:
 	layer.add_child(minimap_control)
 	ultimate_bar = _make_hud_bar(layer,Vector2(460,86),Color(0.76,0.35,1.0))
 	ultimate_bar.size = Vector2(280,10)
+	combo_label = _make_label(layer,"",Vector2(460,105),22)
 
 	_make_button(layer, "▲", Vector2(112,560), Vector2(76,70), _move_up_press, _move_up_release)
 	_make_button(layer, "▼", Vector2(112,640), Vector2(76,64), _move_down_press, _move_down_release)
@@ -1122,6 +1124,7 @@ func _check_mission_progress() -> void:
 		menu_layer.visible = true
 		_clear_menu()
 		_menu_title("MISSION COMPLETE",str(mission.name)+"  •  +"+str(mission.reward_xp)+" XP  •  +"+str(mission.coins)+" Coins")
+		_menu_title("BEST COMBO  x"+str(best_combo))
 		_menu_button("NEXT MISSION",_show_missions)
 		_menu_button("REPLAY MISSION",_start_mission.bind(mission_index))
 		_menu_button("RETURN TO TITLE",_show_main_menu)
@@ -1295,15 +1298,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			camera_yaw -= drag_delta.x * camera_sensitivity
 			camera_pitch = clampf(camera_pitch + drag_delta.y * camera_sensitivity * 0.67, 0.12, 1.05)
 			camera_last_touch = event.position
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
-		camera_drag_active = event.pressed
-		camera_last_touch = event.position
-	elif event is InputEventMouseMotion and camera_drag_active and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
-		var mouse_delta: Vector2 = event.position - camera_last_touch
-		camera_yaw -= mouse_delta.x * camera_sensitivity
-		camera_pitch = clampf(camera_pitch + mouse_delta.y * camera_sensitivity * 0.67, 0.12, 1.05)
-		camera_last_touch = event.position
-
+	
 func _physics_process(delta: float) -> void:
 	world_time += delta
 	_animate_world(delta)
@@ -1355,7 +1350,7 @@ func _physics_process(delta: float) -> void:
 		player.look_at(Vector3(locked_bot.global_position.x,player.global_position.y,locked_bot.global_position.z),Vector3.UP)
 	if player.is_on_floor():
 		jump_count = 0
-	if jump_requested or Input.is_action_just_pressed("ui_accept"):
+	if jump_requested:
 		if jump_count < max_jumps:
 			player.velocity.y = jump_strength
 			jump_count += 1
@@ -1745,6 +1740,9 @@ func _update_hud() -> void:
 		bars_label.text = "HP " + str(int(health)) + "/" + str(int(max_health)) + "    ST " + str(int(stamina)) + "/" + str(int(max_stamina)) + "    EN " + str(int(energy)) + "/" + str(int(energy_max)) + "    XP " + str(player_xp) + "/" + str(xp_to_next)
 	if is_instance_valid(health_bar): health_bar.value = health / max_health * 100.0
 	if is_instance_valid(ultimate_bar): ultimate_bar.value = ultimate_meter
+	if is_instance_valid(combo_label):
+		combo_label.text = ("COMBO  x"+str(combo_count)) if combo_count>1 else ""
+		combo_label.add_theme_color_override("font_color",Color(1.0,0.86,0.32) if combo_count<25 else (Color(1.0,0.48,0.18) if combo_count<50 else Color(0.9,0.28,0.95)))
 	if is_instance_valid(stamina_bar): stamina_bar.value = stamina / max_stamina * 100.0
 	if is_instance_valid(energy_bar): energy_bar.value = energy / energy_max * 100.0
 	if is_instance_valid(xp_bar): xp_bar.value = float(player_xp) / float(xp_to_next) * 100.0
