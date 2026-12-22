@@ -456,7 +456,7 @@ func _build_player() -> void:
 	capsule.height = 1.8
 	body_mesh.mesh = capsule
 	var body_mat := StandardMaterial3D.new()
-	body_mat.albedo_color = active_color
+	body_mat.albedo_color = active_color.lerp(selected_skin_color, 0.72)
 	body_mesh.material_override = body_mat
 	body_mesh.name = "Body"
 	player_body_mesh = body_mesh
@@ -1018,7 +1018,7 @@ func _select_skin(skin_name: String, tint: Color) -> void:
 	selected_skin_color = tint
 	if is_instance_valid(player_body_mesh):
 		var material := StandardMaterial3D.new()
-		material.albedo_color = active_color * tint / Color(0.92,0.72,0.38)
+		material.albedo_color = active_color.lerp(tint, 0.72)
 		player_body_mesh.material_override = material
 	_show_skins()
 
