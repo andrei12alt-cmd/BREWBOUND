@@ -53,6 +53,14 @@ var selected_skin := "Meadow"
 var selected_skin_color := Color(0.92,0.72,0.38)
 var camera_sensitivity := 0.006
 var graphics_glow := true
+var world_environment: Environment
+var sun_light: DirectionalLight3D
+var day_cycle := 0.0
+var fireflies: Array[MeshInstance3D] = []
+var quest_label: Label
+var recipes_discovered: Array[String] = []
+var pause_menu_open := false
+var resume_from_pause := false
 
 func _ready() -> void:
 	_build_world()
@@ -72,11 +80,16 @@ func _make_surface_texture(base: Color, variation: float, frequency: float) -> T
 	noise.fractal_octaves = 3
 	noise.fractal_gain = 0.52
 	var image := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	var detail_noise := FastNoiseLite.new()
+	detail_noise.seed = texture_seed + 991
+	detail_noise.frequency = 0.19 * frequency
+	detail_noise.fractal_octaves = 2
 	for y in range(128):
 		for x in range(128):
 			var n := noise.get_noise_2d(float(x), float(y))
-			var shade := 1.0 + n * variation
-			var fleck := 0.94 if ((x * 13 + y * 7) % 29) < 3 else 1.0
+			var detail := detail_noise.get_noise_2d(float(x), float(y)) * 0.22
+			var shade := 1.0 + n * variation + detail * variation
+			var fleck := 0.88 if ((x * 13 + y * 7) % 47) < 2 else 1.0
 			image.set_pixel(x, y, Color(
 				clampf(base.r * shade * fleck, 0.0, 1.0),
 				clampf(base.g * shade * fleck, 0.0, 1.0),
@@ -100,6 +113,7 @@ func _build_world() -> void:
 	environment.fog_density = 0.0018
 	environment.glow_enabled = true
 	environment.glow_intensity = 0.45
+	world_environment = environment
 	env.environment = environment
 	add_child(env)
 
@@ -107,6 +121,7 @@ func _build_world() -> void:
 	sun.rotation_degrees = Vector3(-55, -25, 0)
 	sun.light_energy = 1.35
 	sun.shadow_enabled = true
+	sun_light = sun
 	add_child(sun)
 
 	# Large continuous ground gives the player room to explore between regions.
@@ -205,6 +220,11 @@ func _build_world() -> void:
 	_add_region_sign(Vector3(120,0,92), "THORNWILD BASIN  •  WILD GROWTH")
 	_add_region_sign(Vector3(0,0,112), "STORMWATCH REACH  •  HIGH ALTITUDE")
 	_add_region_sign(Vector3(0,0,-112), "ANCIENT HOLLOW  •  DEEP RESOURCES")
+	_add_flower_patch(Vector3(-12,0.08,7), 28, Color(0.95,0.65,0.82))
+	_add_flower_patch(Vector3(13,0.08,9), 24, Color(0.95,0.82,0.42))
+	_add_flower_patch(Vector3(-132,0.08,-35), 36, Color(0.58,0.88,0.66))
+	_add_flower_patch(Vector3(132,0.08,-35), 36, Color(1.0,0.48,0.24))
+	_add_fireflies()
 
 func _add_ground(pos: Vector3, dimensions: Vector3, tint: Color, label: String) -> void:
 	var body := StaticBody3D.new()
@@ -493,6 +513,8 @@ func _build_ui() -> void:
 	inventory_label = _make_label(layer, "Satchel: empty", Vector2(30,56), 17)
 	energy_label = _make_label(layer, "Energy: 100", Vector2(30,84), 17)
 	status_label = _make_label(layer, "Explore and collect glowing ingredients.", Vector2(460,24), 18)
+	quest_label = _make_label(layer, "QUEST: Gather two ingredients", Vector2(460,54), 16)
+	_make_button(layer, "Ⅱ", Vector2(1160,22), Vector2(58,52), _pause_game)
 
 	_make_button(layer, "▲", Vector2(112,560), Vector2(76,70), _move_up_press, _move_up_release)
 	_make_button(layer, "▼", Vector2(112,640), Vector2(76,64), _move_down_press, _move_down_release)
@@ -583,6 +605,12 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	world_time += delta
 	_animate_world(delta)
+	day_cycle = fposmod(day_cycle + delta * 0.012, TAU)
+	if is_instance_valid(sun_light):
+		sun_light.rotation_degrees = Vector3(-25.0 - sin(day_cycle) * 42.0, -25.0 + cos(day_cycle) * 28.0, 0.0)
+		sun_light.light_energy = 0.72 + (sin(day_cycle) + 1.0) * 0.38
+	if world_environment != null:
+		world_environment.ambient_light_energy = 0.48 + (sin(day_cycle) + 1.0) * 0.25
 	if not game_started:
 		return
 	var input_vector := move_vector
@@ -644,6 +672,7 @@ func _collect_nearby() -> void:
 	nearby_ingredient.queue_free()
 	nearby_ingredient = null
 	status_label.text = "Collected " + data.name + "."
+	_update_quest()
 	_update_hud()
 
 func _brew() -> void:
@@ -655,10 +684,15 @@ func _brew() -> void:
 	active_form = first.form
 	active_power = second.power
 	active_color = first.color
+	var recipe_name := first.name + " + " + second.name + " → " + active_form + " / " + active_power
+	if not recipes_discovered.has(recipe_name):
+		recipes_discovered.append(recipe_name)
 	_apply_form_movement()
 	var body_mesh := player.get_node("Body") as MeshInstance3D
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = active_color
+	mat.albedo_color = active_color.lerp(selected_skin_color, 0.72)
+	mat.albedo_texture = _make_surface_texture(mat.albedo_color, 0.18, 2.2)
+	mat.roughness = 0.55
 	mat.emission_enabled = true
 	mat.emission = active_color * 0.12
 	body_mesh.material_override = mat
@@ -669,6 +703,7 @@ func _brew() -> void:
 	collected_data.remove_at(0)
 	energy = 100.0
 	status_label.text = "Brewed " + active_form + " — " + _form_description() + " | " + active_power + "!"
+	_update_quest()
 	_update_hud()
 
 
@@ -850,9 +885,11 @@ func _use_power() -> void:
 	power_effect.add_child(flash)
 	power_effect_timer = 0.9
 	status_label.text = active_power + " unleashed!"
+	_update_quest()
 
 func _animate_world(delta: float) -> void:
 	animation_time += delta
+	_update_fireflies(delta)
 	for node in get_children():
 		if node is Area3D and is_instance_valid(node):
 			if bool(node.get_meta("floating_find", false)):
@@ -917,9 +954,11 @@ func _update_power_effect(delta: float) -> void:
 func _update_hud() -> void:
 	form_label.text = "BREWBOUND  |  " + active_form + "  •  " + str(snappedf(move_speed, 0.1)) + " speed"
 	inventory_label.text = "Satchel: " + (", ".join(PackedStringArray(inventory)) if not inventory.is_empty() else "empty")
+	_update_quest()
 
 
 func _build_menu() -> void:
+	_load_settings()
 	menu_layer = CanvasLayer.new()
 	menu_layer.layer = 10
 	add_child(menu_layer)
@@ -987,6 +1026,7 @@ func _show_main_menu() -> void:
 	_menu_title("BREWBOUND", "A WILDERNESS OF WONDERS")
 	_menu_button("PLAY", _start_game)
 	_menu_button("CHOOSE SKIN  •  " + selected_skin, _show_skins)
+	_menu_button("RECIPE JOURNAL", _show_journal)
 	_menu_button("OPTIONS", _show_options)
 	_menu_button("HOW TO PLAY", _show_how_to_play)
 	_menu_button("CREDITS", _show_credits)
@@ -1016,9 +1056,12 @@ func _show_skins() -> void:
 func _select_skin(skin_name: String, tint: Color) -> void:
 	selected_skin = skin_name
 	selected_skin_color = tint
+	_save_settings()
 	if is_instance_valid(player_body_mesh):
 		var material := StandardMaterial3D.new()
 		material.albedo_color = active_color.lerp(tint, 0.72)
+		material.albedo_texture = _make_surface_texture(material.albedo_color, 0.18, 2.2)
+		material.roughness = 0.55
 		player_body_mesh.material_override = material
 	_show_skins()
 
@@ -1037,7 +1080,10 @@ func _show_options() -> void:
 	slider.max_value = 0.012
 	slider.step = 0.001
 	slider.value = camera_sensitivity
-	slider.value_changed.connect(func(value: float): camera_sensitivity = value)
+	slider.value_changed.connect(func(value: float):
+		camera_sensitivity = value
+		_save_settings()
+	)
 	menu_content.add_child(slider)
 	var glow_toggle := CheckButton.new()
 	glow_toggle.text = "World glow effects"
@@ -1045,9 +1091,9 @@ func _show_options() -> void:
 	glow_toggle.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	glow_toggle.toggled.connect(func(enabled: bool):
 		graphics_glow = enabled
-		var env_node := get_node_or_null("WorldEnvironment") as WorldEnvironment
-		if env_node != null and env_node.environment != null:
-			env_node.environment.glow_enabled = enabled
+		if world_environment != null:
+			world_environment.glow_enabled = enabled
+		_save_settings()
 	)
 	menu_content.add_child(glow_toggle)
 	_menu_button("BACK", _show_main_menu)
@@ -1074,3 +1120,126 @@ func _show_credits() -> void:
 	credits.add_theme_color_override("font_color",Color(0.88,0.93,0.86))
 	menu_content.add_child(credits)
 	_menu_button("BACK", _show_main_menu)
+
+
+func _add_flower_patch(center: Vector3, count: int, tint: Color) -> void:
+	for i in range(count):
+		var flower := MeshInstance3D.new()
+		var petal := SphereMesh.new()
+		petal.radius = randf_range(0.10,0.18)
+		petal.height = petal.radius * 1.4
+		flower.mesh = petal
+		var material := StandardMaterial3D.new()
+		material.albedo_color = tint.lerp(Color(1.0,0.92,0.72),randf_range(0.0,0.35))
+		material.albedo_texture = _make_surface_texture(material.albedo_color,0.12,3.0)
+		material.roughness = 0.72
+		material.emission_enabled = true
+		material.emission = material.albedo_color * 0.08
+		flower.material_override = material
+		flower.position = center + Vector3(randf_range(-9.0,9.0),randf_range(0.12,0.35),randf_range(-8.0,8.0))
+		flower.scale = Vector3(1.0,randf_range(0.8,1.8),1.0)
+		add_child(flower)
+
+func _add_fireflies() -> void:
+	for i in range(18):
+		var firefly := MeshInstance3D.new()
+		var mesh := SphereMesh.new()
+		mesh.radius = 0.075
+		mesh.height = 0.15
+		firefly.mesh = mesh
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.albedo_color = Color(0.72,1.0,0.48)
+		material.emission_enabled = true
+		material.emission = Color(0.48,1.0,0.22) * 1.8
+		firefly.material_override = material
+		firefly.position = Vector3(randf_range(-18,18),randf_range(0.8,3.0),randf_range(-18,18))
+		firefly.set_meta("firefly_phase",randf_range(0.0,TAU))
+		fireflies.append(firefly)
+		add_child(firefly)
+
+func _update_fireflies(delta: float) -> void:
+	for i in range(fireflies.size()):
+		var fly := fireflies[i]
+		if is_instance_valid(fly):
+			var phase := float(fly.get_meta("firefly_phase",0.0))
+			fly.position.y += sin(animation_time * 1.6 + phase) * delta * 0.28
+			fly.position.x += cos(animation_time * 0.7 + phase) * delta * 0.18
+			fly.position.z += sin(animation_time * 0.8 + phase) * delta * 0.18
+
+func _update_quest() -> void:
+	if not is_instance_valid(quest_label):
+		return
+	if active_form == "Wanderer":
+		quest_label.text = "QUEST: Gather two ingredients  (" + str(inventory.size()) + "/2)"
+	elif active_power == "None":
+		quest_label.text = "QUEST: Brew your first creature"
+	else:
+		quest_label.text = "QUEST: Discover more recipes  (" + str(recipes_discovered.size()) + " found)"
+
+func _save_settings() -> void:
+	var config := ConfigFile.new()
+	config.set_value("player","skin",selected_skin)
+	config.set_value("player","skin_color",selected_skin_color)
+	config.set_value("options","camera_sensitivity",camera_sensitivity)
+	config.set_value("options","graphics_glow",graphics_glow)
+	config.save("user://brewbound.cfg")
+
+func _load_settings() -> void:
+	var config := ConfigFile.new()
+	if config.load("user://brewbound.cfg") != OK:
+		return
+	selected_skin = str(config.get_value("player","skin","Meadow"))
+	selected_skin_color = config.get_value("player","skin_color",Color(0.92,0.72,0.38))
+	camera_sensitivity = float(config.get_value("options","camera_sensitivity",0.006))
+	graphics_glow = bool(config.get_value("options","graphics_glow",true))
+	if world_environment != null:
+		world_environment.glow_enabled = graphics_glow
+
+func _pause_game() -> void:
+	if not game_started:
+		return
+	resume_from_pause = true
+	game_started = false
+	gameplay_layer.visible = false
+	menu_layer.visible = true
+	pause_menu_open = true
+	_show_pause_menu()
+
+func _show_pause_menu() -> void:
+	_clear_menu()
+	_menu_title("PAUSED", "Take a breather, adventurer")
+	_menu_button("RESUME", _resume_game)
+	_menu_button("RECIPE JOURNAL", _show_journal)
+	_menu_button("SKINS", _show_skins)
+	_menu_button("OPTIONS", _show_options)
+	_menu_button("MAIN MENU", _return_to_title)
+
+func _resume_game() -> void:
+	game_started = true
+	pause_menu_open = false
+	resume_from_pause = false
+	menu_layer.visible = false
+	gameplay_layer.visible = true
+
+func _return_to_title() -> void:
+	game_started = false
+	pause_menu_open = false
+	gameplay_layer.visible = false
+	menu_layer.visible = true
+	_show_main_menu()
+
+func _show_journal() -> void:
+	_clear_menu()
+	_menu_title("RECIPE JOURNAL", str(recipes_discovered.size()) + " discovered recipes")
+	var journal := Label.new()
+	if recipes_discovered.is_empty():
+		journal.text = "Your journal is waiting for its first brew.\\nCollect two ingredients and visit the cauldron."
+	else:
+		journal.text = "\\n".join(PackedStringArray(recipes_discovered))
+	journal.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	journal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	journal.add_theme_font_size_override("font_size",15)
+	journal.add_theme_color_override("font_color",Color(0.88,0.93,0.86))
+	menu_content.add_child(journal)
+	_menu_button("BACK", _show_pause_menu if pause_menu_open else _show_main_menu)
