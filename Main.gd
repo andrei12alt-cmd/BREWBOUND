@@ -947,6 +947,7 @@ func _save_progress() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("save","level",player_level)
 	cfg.set_value("save","xp",player_xp)
+	cfg.set_value("save","xp_to_next",xp_to_next)
 	cfg.set_value("save","stat_points",stat_points)
 	cfg.set_value("save","stats",{"strength":strength,"speed":speed_stat,"power":power_stat,"vitality":vitality,"stamina":stamina_stat,"defense":defense})
 	cfg.set_value("save","inventory",inventory)
@@ -954,6 +955,7 @@ func _save_progress() -> void:
 	cfg.set_value("save","coins",coins)
 	cfg.set_value("save","health",health)
 	cfg.set_value("save","energy",energy)
+	cfg.set_value("save","stamina",stamina)
 	cfg.set_value("save","current_power",current_power)
 	cfg.set_value("save","unlocked_mission",mission_completed.size())
 	cfg.set_value("save","completed",mission_completed)
@@ -965,6 +967,7 @@ func _load_progress() -> void:
 	if cfg.load("user://brewbound_save.cfg") != OK: return
 	player_level = int(cfg.get_value("save","level",1))
 	player_xp = int(cfg.get_value("save","xp",0))
+	xp_to_next = int(cfg.get_value("save","xp_to_next",100))
 	stat_points = int(cfg.get_value("save","stat_points",0))
 	var stats: Dictionary = cfg.get_value("save","stats",{})
 	strength = int(stats.get("strength",0)); speed_stat = int(stats.get("speed",0)); power_stat = int(stats.get("power",0))
@@ -977,6 +980,7 @@ func _load_progress() -> void:
 	coins = int(cfg.get_value("save","coins",0))
 	health = float(cfg.get_value("save","health",100.0))
 	energy = float(cfg.get_value("save","energy",100.0))
+	stamina = float(cfg.get_value("save","stamina",100.0))
 	current_power = cfg.get_value("save","current_power",{})
 	mission_completed.clear()
 	hard_mode = bool(cfg.get_value("save","hard_mode",false))
@@ -1830,12 +1834,13 @@ func _reset_save() -> void:
 	cfg.save("user://brewbound_save.cfg")
 	player_level = 1
 	player_xp = 0
+	xp_to_next = 100
 	stat_points = 0
 	strength = 0; speed_stat = 0; power_stat = 0; vitality = 0; stamina_stat = 0; defense = 0
 	inventory.clear(); inventory_counts.clear(); coins = 0
 	current_power.clear(); active_form = "Wanderer"; active_power = "None"
 	active_color = selected_skin_color
-	mission_completed.clear(); mission_active = false
+	mission_completed.clear(); mission_active = false; hard_mode = false
 	health = 100.0; max_health = 100.0; stamina = 100.0; max_stamina = 100.0; energy = 100.0; energy_max = 100.0
 	_apply_power_color()
 	_rebuild_form_appearance()
