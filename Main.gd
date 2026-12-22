@@ -65,7 +65,8 @@ var ingredients: Array[Dictionary] = [
 	{"name":"Rock","form":"Rock","color":Color(0.58,0.48,0.36),"power":"Earth"},
 	{"name":"Ice Crystal","form":"Ice Crystal","color":Color(0.3,0.82,1.0),"power":"Ice"},
 	{"name":"Lightning Shard","form":"Lightning Shard","color":Color(1.0,0.88,0.2),"power":"Electric"},
-	{"name":"Volcano Core","form":"Volcano Core","color":Color(1.0,0.27,0.08),"power":"Fire"}
+	{"name":"Volcano Core","form":"Volcano Core","color":Color(1.0,0.27,0.08),"power":"Fire"},
+	{"name":"Big Feather","form":"Wings","color":Color(0.95,0.82,0.32),"power":"Air"}
 ]
 var collected_data: Array[Dictionary] = []
 var active_form := "Wanderer"
@@ -271,8 +272,8 @@ func _build_world() -> void:
 	# Starting cauldron and nearby starter ingredients.
 	_add_cauldron(Vector3(0,0,-4))
 	# A couple of discoverable starter finds; most ingredients require mining.
-	_spawn_ingredient(Vector3(-8,0.8,-8), ingredients[0])
-	_spawn_ingredient(Vector3(8,0.8,-8), ingredients[5])
+	_spawn_ingredient(Vector3(-2,0.8,-2), ingredients[0])
+	_spawn_ingredient(Vector3(2,0.8,-2), ingredients[5])
 
 	# Resource clusters: each region has ingredients that hint at later forms/powers.
 	for i in range(5):
@@ -641,6 +642,8 @@ func _build_ui() -> void:
 	_make_button(layer, "SPRINT", Vector2(1060,700), Vector2(150,66), func(): sprint_held = true, func(): sprint_held = false)
 	_make_button(layer, "INVENTORY", Vector2(900,445), Vector2(150,60), _toggle_inventory)
 	_make_button(layer, "STATS", Vector2(1060,445), Vector2(150,60), _toggle_stats)
+	_make_button(layer, "1 • HP", Vector2(900,375), Vector2(100,54), func(): _use_hotbar(0))
+	_make_button(layer, "2 • EN", Vector2(1008,375), Vector2(100,54), func(): _use_hotbar(1))
 
 func _on_ingredient_body_entered(body: Node3D, area: Area3D) -> void:
 	if body == player:
@@ -756,8 +759,18 @@ func on_bot_defeated(kind: String, drop_position: Vector3) -> void:
 		_menu_title("GAME COMPLETE","OMEGA has fallen. The First Cauldron is safe.")
 		_menu_button("REPLAY MISSIONS • HARD MODE",_start_hard_mode)
 		_menu_button("RETURN TO TITLE",_show_main_menu)
-	if randf() < 0.28:
-		var drop := ingredients.pick_random()
+	if randf() < 0.55:
+		var drop: Dictionary = ingredients.pick_random()
+		if mission_active:
+			var mission_data: Dictionary = MissionCatalog.MISSIONS[mission_index]
+			var needed: Dictionary = mission_data.get("collect",{})
+			for required_name in needed.keys():
+				if int(mission_collected_counts.get(required_name,0)) < int(needed[required_name]):
+					for candidate in ingredients:
+						if str(candidate.name) == str(required_name):
+							drop = candidate
+							break
+					break
 		_spawn_ingredient(drop_position + Vector3(0,0.5,0),drop)
 	_check_level_up()
 	_check_mission_progress()
