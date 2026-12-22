@@ -7,6 +7,7 @@ A third-person 3D sandbox adventure prototype built with Godot 4.8.
 - 3D outdoor test area with a controllable character.
 - On-screen movement, jump, collect, brew, and power buttons.
 - Five collectible ingredient types.
+- Distinct traversal traits for each brewed form: Skyling double-jumps, Cinder beast moves faster and leaps higher, Shellback trades speed for steadier movement, and the other forms have their own tuned movement.
 - Two-ingredient brewing: the first ingredient chooses the form; the second chooses the power.
 - Satchel capacity and regenerating energy.
 
