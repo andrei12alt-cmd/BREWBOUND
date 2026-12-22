@@ -54,11 +54,17 @@ var joystick_origin := Vector2.ZERO
 var joystick_touch := -1
 var joystick_value := Vector2.ZERO
 var ingredients: Array[Dictionary] = [
-	{"name":"Moss", "form":"Sproutling", "color":Color(0.28,0.82,0.38), "power":"Vine lash"},
-	{"name":"Feather", "form":"Skyling", "color":Color(0.45,0.78,1.0), "power":"Gust burst"},
-	{"name":"Ember", "form":"Cinder beast", "color":Color(1.0,0.34,0.12), "power":"Fire burst"},
-	{"name":"Shell", "form":"Shellback", "color":Color(0.88,0.72,0.34), "power":"Armor bash"},
-	{"name":"Frost crystal", "form":"Frostling", "color":Color(0.38,0.88,1.0), "power":"Ice wave"}
+	{"name":"Feather","form":"Wings","color":Color(0.68,0.88,1.0),"power":"Air"},
+	{"name":"Fang","form":"Beast","color":Color(0.72,0.56,0.38),"power":"Beast"},
+	{"name":"Fin","form":"Fin/Tail","color":Color(0.25,0.72,0.9),"power":"Water"},
+	{"name":"Horn","form":"Horn","color":Color(0.78,0.7,0.5),"power":"Earth"},
+	{"name":"Shell","form":"Shell","color":Color(0.82,0.68,0.42),"power":"Armor"},
+	{"name":"Slime","form":"Slime","color":Color(0.35,0.9,0.48),"power":"Slime"},
+	{"name":"Mushroom","form":"Mushroom","color":Color(0.68,0.35,0.82),"power":"Poison"},
+	{"name":"Rock","form":"Rock","color":Color(0.58,0.48,0.36),"power":"Earth"},
+	{"name":"Ice Crystal","form":"Ice Crystal","color":Color(0.3,0.82,1.0),"power":"Ice"},
+	{"name":"Lightning Shard","form":"Lightning Shard","color":Color(1.0,0.88,0.2),"power":"Electric"},
+	{"name":"Volcano Core","form":"Volcano Core","color":Color(1.0,0.27,0.08),"power":"Fire"}
 ]
 var collected_data: Array[Dictionary] = []
 var active_form := "Wanderer"
@@ -98,12 +104,50 @@ var pause_menu_open := false
 var minimap_enabled := true
 var minimap_control: MiniMap
 var resume_from_pause := false
+var sprint_held := false
+var stamina := 100.0
+var max_stamina := 100.0
+var stamina_regen_delay := 0.0
+var health := 100.0
+var max_health := 100.0
+var strength := 0
+var speed_stat := 0
+var power_stat := 0
+var vitality := 0
+var stamina_stat := 0
+var defense := 0
+var stat_points := 0
+var player_level := 1
+var player_xp := 0
+var xp_to_next := 100
+var coins := 0
+var energy_max := 100.0
+var punch_combo := 0
+var punch_combo_timer := 0.0
+var punch_cooldown := 0.0
+var punch_held := false
+var punch_requested := false
+var inventory_open := false
+var stats_open := false
+var inventory_counts: Dictionary = {}
+var current_power: Dictionary = {}
+var bots: Array[BotAI] = []
+var mission_index := 0
+var mission_kills := 0
+var mission_active := false
+var mission_completed: Array[int] = []
+var mission_label: Label
+var bars_label: Label
+var inventory_panel: Control
+var stat_panel: Control
+var power_form_piece: MeshInstance3D
 
 func _ready() -> void:
 	_build_world()
 	_build_player()
 	_build_ui()
 	_build_menu()
+	_load_progress()
 	_update_hud()
 
 
@@ -559,6 +603,7 @@ func _build_ui() -> void:
 	form_label = _make_label(layer, "BREWBOUND  |  " + active_form, Vector2(30,22), 22)
 	inventory_label = _make_label(layer, "Satchel: empty", Vector2(30,56), 17)
 	energy_label = _make_label(layer, "Energy: 100", Vector2(30,84), 17)
+	bars_label = _make_label(layer,"HP 100  ST 100  EN 100  XP 0/100",Vector2(30,112),15)
 	status_label = _make_label(layer, "Explore and collect glowing ingredients.", Vector2(460,24), 18)
 	quest_label = _make_label(layer, "QUEST: Gather two ingredients", Vector2(460,54), 16)
 	_make_button(layer, "Ⅱ", Vector2(1160,22), Vector2(58,52), _pause_game)
@@ -578,6 +623,10 @@ func _build_ui() -> void:
 	_make_button(layer, "COLLECT", Vector2(900,520), Vector2(150,70), _collect_press)
 	_make_button(layer, "BREW", Vector2(1060,520), Vector2(150,70), _brew_press)
 	_make_button(layer, "POWER", Vector2(900,610), Vector2(150,76), _power_press)
+	_make_button(layer, "PUNCH", Vector2(900,700), Vector2(150,66), func(): punch_requested = true)
+	_make_button(layer, "SPRINT", Vector2(1060,700), Vector2(150,66), func(): sprint_held = true, func(): sprint_held = false)
+	_make_button(layer, "INVENTORY", Vector2(900,445), Vector2(150,60), _toggle_inventory)
+	_make_button(layer, "STATS", Vector2(1060,445), Vector2(150,60), _toggle_stats)
 
 func _on_ingredient_body_entered(body: Node3D, area: Area3D) -> void:
 	if body == player:
@@ -603,6 +652,223 @@ func _jump_press() -> void: jump_requested = true
 func _collect_press() -> void: collect_requested = true
 func _brew_press() -> void: brew_requested = true
 func _power_press() -> void: attack_requested = true
+
+
+func _apply_power_color() -> void:
+	var body := player.get_node_or_null("Body") as MeshInstance3D
+	if body == null: return
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = active_color
+	mat.albedo_texture = _make_surface_texture(active_color,0.18,2.2)
+	mat.emission_enabled = true
+	mat.emission = active_color * 0.18
+	body.material_override = mat
+
+func _spawn_bot_wave(kind: String, amount: int) -> void:
+	for i in range(amount):
+		var bot := BotAI.new()
+		bot.name = kind.replace(" ","") + str(i+1)
+		bot.position = player.global_position + Vector3(randf_range(-12,12),1,randf_range(-12,12))
+		add_child(bot)
+		bot.configure("Brawler Bot" if kind == "Training Bot" else kind,mission_index+1,player,self)
+		bots.append(bot)
+
+func _punch() -> void:
+	if punch_cooldown > 0.0: return
+	punch_cooldown = 0.32
+	punch_combo = (punch_combo % 4) + 1 if punch_combo_timer > 0.0 else 1
+	punch_combo_timer = 0.85
+	var damage := 10.0 + float(strength * 2)
+	var knock := 7.0
+	if punch_combo == 4:
+		damage *= 1.5
+		knock = 16.0
+	player.velocity += -player.global_transform.basis.z * 2.0
+	var hit_count := 0
+	for bot in bots.duplicate():
+		if is_instance_valid(bot) and player.global_position.distance_to(bot.global_position) < 3.0:
+			var toward := bot.global_position - player.global_position
+			if toward.dot(-player.global_transform.basis.z) > 0.15:
+				bot.take_damage(damage,-player.global_transform.basis.z * knock + Vector3.UP * 2.0)
+				hit_count += 1
+	status_label.text = "Punch combo " + str(punch_combo) + "  •  " + str(int(damage)) + " damage" if hit_count > 0 else "Punch combo " + str(punch_combo)
+
+func bot_attack_player(amount: float, kind: String) -> void:
+	var reduced := clampf(float(defense) * 0.01,0.0,0.60)
+	health = maxf(0.0,health - amount * (1.0-reduced))
+	status_label.text = kind + " hit you!"
+	if health <= 0.0:
+		health = max_health
+		player.global_position = Vector3(0,1,5)
+		status_label.text = "You were knocked out. Respawned at mission start."
+
+func on_bot_defeated(kind: String, drop_position: Vector3) -> void:
+	player_xp += 25 if kind != "Elite Bot" else 100
+	coins += randi_range(2,8)
+	mission_kills += 1
+	if randf() < 0.28:
+		var drop := ingredients.pick_random()
+		_spawn_ingredient(drop_position + Vector3(0,0.5,0),drop)
+	_check_level_up()
+	_check_mission_progress()
+	_save_progress()
+
+func _check_level_up() -> void:
+	while player_xp >= xp_to_next:
+		player_xp -= xp_to_next
+		player_level += 1
+		stat_points += 3
+		xp_to_next = int(round(float(xp_to_next) * 1.28))
+		status_label.text = "LEVEL UP! Level " + str(player_level) + " • +3 stat points"
+	_save_progress()
+
+func _toggle_inventory() -> void:
+	inventory_open = not inventory_open
+	if inventory_open: _show_inventory()
+	else: _close_overlay()
+
+func _show_inventory() -> void:
+	_clear_menu()
+	menu_layer.visible = true
+	gameplay_layer.visible = false
+	_menu_title("INVENTORY","20 slots • tap an item to select/use")
+	var counts := {}
+	for item in inventory: counts[item] = int(counts.get(item,0)) + 1
+	for item in counts.keys():
+		_menu_button(str(item)+"  x"+str(counts[item]),func(): status_label.text = "Selected "+str(item))
+	_menu_button("HEALTH POTION  •  "+str(int(inventory_counts.get("Health Potion",0))),func(): _consume_potion("Health Potion"))
+	_menu_button("ENERGY POTION  •  "+str(int(inventory_counts.get("Energy Potion",0))),func(): _consume_potion("Energy Potion"))
+	_menu_button("BACK",_close_overlay)
+
+func _toggle_stats() -> void:
+	stats_open = not stats_open
+	if stats_open: _show_stats()
+	else: _close_overlay()
+
+func _show_stats() -> void:
+	gameplay_layer.visible = false
+	menu_layer.visible = true
+	_clear_menu()
+	_menu_title("PLAYER STATS","Level "+str(player_level)+" • XP "+str(player_xp)+"/"+str(xp_to_next)+" • Points "+str(stat_points))
+	for stat_name in ["Strength","Speed","Power","Vitality","Stamina","Defense"]:
+		var key := stat_name.to_lower()
+		var value := int(get(key))
+		_menu_button(stat_name+"  "+str(value)+"   +",func(): _spend_stat(key))
+	_menu_button("BACK",_close_overlay)
+
+func _spend_stat(key: String) -> void:
+	if stat_points <= 0: return
+	set(key,int(get(key))+1)
+	stat_points -= 1
+	max_health = 100.0 + vitality * 15.0
+	max_stamina = 100.0 + stamina_stat * 12.0
+	energy_max = 100.0 + power_stat * 12.0
+	health = minf(health,max_health)
+	stamina = minf(stamina,max_stamina)
+	energy = minf(energy,energy_max)
+	_save_progress()
+	_show_stats()
+	_update_hud()
+
+func _consume_potion(item: String) -> void:
+	var count := int(inventory_counts.get(item,0))
+	if count <= 0: return
+	inventory_counts[item] = count-1
+	if item == "Health Potion": health = minf(max_health,health+50.0)
+	else: energy = minf(energy_max,energy+50.0)
+	_save_progress()
+	_show_inventory()
+	_update_hud()
+
+func _use_hotbar(index: int) -> void:
+	if index == 0: _consume_potion("Health Potion")
+	elif index == 1: _consume_potion("Energy Potion")
+
+func _close_overlay() -> void:
+	inventory_open = false
+	stats_open = false
+	menu_layer.visible = false
+	gameplay_layer.visible = true
+
+func _check_mission_progress() -> void:
+	if not mission_active: return
+	var mission: Dictionary = MissionCatalog.MISSIONS[mission_index]
+	if mission_kills >= int(mission.target):
+		mission_active = false
+		mission_completed.append(mission_index)
+		player_xp += int(mission.reward_xp)
+		coins += int(mission.coins)
+		for item in mission.items.keys():
+			for n in range(int(mission.items[item])):
+				inventory.append(str(item))
+		_check_level_up()
+		status_label.text = "MISSION COMPLETE: "+str(mission.name)+"  +"+str(mission.reward_xp)+" XP"
+		_save_progress()
+		_update_hud()
+
+func _show_missions() -> void:
+	_clear_menu()
+	_menu_title("MISSION SELECT","Complete missions in order to unlock the next")
+	for i in range(MissionCatalog.MISSIONS.size()):
+		var m: Dictionary = MissionCatalog.MISSIONS[i]
+		var unlocked := i == 0 or mission_completed.has(i-1)
+		_menu_button(("✓ " if mission_completed.has(i) else "")+str(i+1)+". "+str(m.name)+( "" if unlocked else "  • LOCKED"),func(): _start_mission(i) if unlocked else null)
+	_menu_button("BACK",_show_main_menu)
+
+func _start_mission(index: int) -> void:
+	if index > 0 and not mission_completed.has(index-1): return
+	mission_index = index
+	mission_kills = 0
+	mission_active = true
+	game_started = true
+	menu_layer.visible = false
+	gameplay_layer.visible = true
+	for bot in bots:
+		if is_instance_valid(bot): bot.queue_free()
+	bots.clear()
+	var mission: Dictionary = MissionCatalog.MISSIONS[index]
+	_spawn_bot_wave(str(mission.kind),int(mission.target)+1)
+	status_label.text = "MISSION "+str(index+1)+": "+str(mission.name)
+	_update_quest()
+
+func _save_progress() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("save","level",player_level)
+	cfg.set_value("save","xp",player_xp)
+	cfg.set_value("save","stat_points",stat_points)
+	cfg.set_value("save","stats",{"strength":strength,"speed":speed_stat,"power":power_stat,"vitality":vitality,"stamina":stamina_stat,"defense":defense})
+	cfg.set_value("save","inventory",inventory)
+	cfg.set_value("save","inventory_counts",inventory_counts)
+	cfg.set_value("save","coins",coins)
+	cfg.set_value("save","health",health)
+	cfg.set_value("save","energy",energy)
+	cfg.set_value("save","current_power",current_power)
+	cfg.set_value("save","unlocked_mission",mission_completed.size())
+	cfg.set_value("save","completed",mission_completed)
+	cfg.save("user://brewbound_save.cfg")
+
+func _load_progress() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load("user://brewbound_save.cfg") != OK: return
+	player_level = int(cfg.get_value("save","level",1))
+	player_xp = int(cfg.get_value("save","xp",0))
+	stat_points = int(cfg.get_value("save","stat_points",0))
+	var stats: Dictionary = cfg.get_value("save","stats",{})
+	strength = int(stats.get("strength",0)); speed_stat = int(stats.get("speed",0)); power_stat = int(stats.get("power",0))
+	vitality = int(stats.get("vitality",0)); stamina_stat = int(stats.get("stamina",0)); defense = int(stats.get("defense",0))
+	inventory = cfg.get_value("save","inventory",[])
+	inventory_counts = cfg.get_value("save","inventory_counts",{})
+	coins = int(cfg.get_value("save","coins",0))
+	health = float(cfg.get_value("save","health",100.0))
+	energy = float(cfg.get_value("save","energy",100.0))
+	current_power = cfg.get_value("save","current_power",{})
+	mission_completed = cfg.get_value("save","completed",[])
+	if not current_power.is_empty():
+		active_form = str(current_power.get("form","Wanderer"))
+		active_power = str(current_power.get("power_name","None"))
+		active_color = current_power.get("color",Color.WHITE)
+		_apply_power_color()
+		_rebuild_form_appearance()
 
 func _make_label(parent: Node, value: String, pos: Vector2, font_size: int) -> Label:
 	var label := Label.new()
@@ -636,6 +902,21 @@ func _button_style(color: Color) -> StyleBoxFlat:
 	return style
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not game_started:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_ESCAPE: _pause_game()
+			KEY_TAB: _toggle_inventory()
+			KEY_C: _toggle_stats()
+			KEY_E: _collect_nearby()
+			KEY_F: _use_power()
+			KEY_1,KEY_2,KEY_3,KEY_4,KEY_5: _use_hotbar(event.keycode - KEY_1)
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			_punch()
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			_use_power()
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			camera_drag_active = true
@@ -647,10 +928,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		camera_yaw -= drag_delta.x * camera_sensitivity
 		camera_pitch = clampf(camera_pitch + drag_delta.y * camera_sensitivity * 0.67, 0.12, 1.05)
 		camera_last_touch = event.position
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
 		camera_drag_active = event.pressed
 		camera_last_touch = event.position
-	elif event is InputEventMouseMotion and camera_drag_active and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+	elif event is InputEventMouseMotion and camera_drag_active and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		var mouse_delta: Vector2 = event.position - camera_last_touch
 		camera_yaw -= mouse_delta.x * camera_sensitivity
 		camera_pitch = clampf(camera_pitch + mouse_delta.y * camera_sensitivity * 0.67, 0.12, 1.05)
@@ -673,9 +954,23 @@ func _physics_process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): input_vector.y -= 1.0
 	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): input_vector.y += 1.0
 	input_vector = input_vector.limit_length(1.0)
-	var direction := Vector3(input_vector.x,0,input_vector.y).rotated(Vector3.UP, camera_yaw)
-	player.velocity.x = direction.x * move_speed
-	player.velocity.z = direction.z * move_speed
+ 	var direction := Vector3(input_vector.x,0,input_vector.y).rotated(Vector3.UP, camera_yaw)
+	var sprinting := sprint_held or Input.is_key_pressed(KEY_SHIFT)
+	if sprinting and stamina > 0.0 and input_vector.length() > 0.05:
+		stamina = maxf(0.0,stamina - delta * (22.0 + stamina_stat * 1.5))
+		stamina_regen_delay = 1.0
+	else:
+		stamina_regen_delay = maxf(0.0,stamina_regen_delay - delta)
+		if stamina_regen_delay <= 0.0:
+			stamina = minf(max_stamina,stamina + delta * (18.0 + stamina_stat * 2.0))
+	if stamina <= 0.0:
+		sprinting = false
+	if camera:
+		camera.fov = lerpf(camera.fov,86.0 if sprinting else 75.0,delta * 5.0)
+	var walk_speed := 6.0 + speed_stat * 0.25
+	var actual_speed := walk_speed * (1.6 if sprinting else 1.0)
+	player.velocity.x = direction.x * actual_speed
+	player.velocity.z = direction.z * actual_speed
 	if player.is_on_floor():
 		jump_count = 0
 	if jump_requested or Input.is_action_just_pressed("ui_accept"):
@@ -697,12 +992,19 @@ func _physics_process(delta: float) -> void:
 	if brew_requested:
 		_brew()
 		brew_requested = false
-	if attack_requested:
+ 	if attack_requested:
 		_use_power()
 		attack_requested = false
+	if punch_requested:
+		_punch()
+		punch_requested = false
+	punch_combo_timer = maxf(0.0,punch_combo_timer - delta)
+	punch_cooldown = maxf(0.0,punch_cooldown - delta)
+	if punch_combo_timer <= 0.0:
+		punch_combo = 0
 	_update_power_effect(delta)
-	energy = minf(100.0, energy + delta * 2.0)
-	energy_label.text = "Energy: " + str(int(energy))
+	energy = minf(energy_max,energy + delta * 3.0)
+	_update_hud()
 	if Input.is_key_pressed(KEY_E):
 		_collect_nearby()
 
@@ -718,11 +1020,12 @@ func _collect_nearby() -> void:
 			nearby_ingredient.scale *= 0.91
 			status_label.text = "Mining " + data.name + " deposit... " + str(hits_left) + " strikes left."
 			return
-	if inventory.size() >= 8:
+	if inventory.size() >= 20:
 		status_label.text = "Satchel full! Brew to make room."
 		return
 	inventory.append(data.name)
 	collected_data.append(data)
+	_save_progress()
 	nearby_ingredient.queue_free()
 	nearby_ingredient = null
 	status_label.text = "Collected " + data.name + "."
@@ -733,32 +1036,30 @@ func _brew() -> void:
 	if inventory.size() < 2:
 		status_label.text = "You need two ingredients to brew."
 		return
-	var first: Dictionary = collected_data[0]
-	var second: Dictionary = collected_data[1]
-	active_form = first.form
-	active_power = second.power
-	active_color = first.color
-	var recipe_name := first.name + " + " + second.name + " → " + active_form + " / " + active_power
+	var first_name := inventory[0]
+	var second_name := inventory[1]
+	var result := BrewPower.brew(first_name,second_name)
+	if result.is_empty():
+		status_label.text = "First slot needs a form ingredient; second needs an element ingredient."
+		return
+	current_power = result
+	active_form = str(result.form)
+	active_power = str(result.power_name)
+	active_color = result.color
+	var recipe_name := first_name + " + " + second_name + " → " + active_power
 	if not recipes_discovered.has(recipe_name):
 		recipes_discovered.append(recipe_name)
-		_save_settings()
 	_apply_form_movement()
-	var body_mesh := player.get_node("Body") as MeshInstance3D
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = active_color.lerp(selected_skin_color, 0.72)
-	mat.albedo_texture = _make_surface_texture(mat.albedo_color, 0.18, 2.2)
-	mat.roughness = 0.55
-	mat.emission_enabled = true
-	mat.emission = active_color * 0.12
-	body_mesh.material_override = mat
+	_apply_power_color()
 	_rebuild_form_appearance()
 	inventory.remove_at(0)
 	inventory.remove_at(0)
-	collected_data.remove_at(0)
-	collected_data.remove_at(0)
-	energy = 100.0
-	status_label.text = "Brewed " + active_form + " — " + _form_description() + " | " + active_power + "!"
-	_update_quest()
+	if collected_data.size() >= 2:
+		collected_data.remove_at(0)
+		collected_data.remove_at(0)
+	energy = energy_max
+	status_label.text = "New power equipped: " + active_power + ". Your previous brew was replaced."
+	_save_progress()
 	_update_hud()
 
 
@@ -1007,8 +1308,12 @@ func _update_power_effect(delta: float) -> void:
 		power_effect = null
 
 func _update_hud() -> void:
-	form_label.text = "BREWBOUND  |  " + active_form + "  •  " + str(snappedf(move_speed, 0.1)) + " speed"
-	inventory_label.text = "Satchel: " + (", ".join(PackedStringArray(inventory)) if not inventory.is_empty() else "empty")
+	form_label.text = "BREWBOUND  |  " + (active_power if not current_power.is_empty() else "NO POWER") + "  •  Lv." + str(player_level)
+	inventory_label.text = "Satchel: " + str(inventory.size()) + "/20  •  Coins " + str(coins)
+	if is_instance_valid(energy_label):
+		energy_label.text = "Energy " + str(int(energy)) + "/" + str(int(energy_max))
+	if is_instance_valid(bars_label):
+		bars_label.text = "HP " + str(int(health)) + "/" + str(int(max_health)) + "    ST " + str(int(stamina)) + "/" + str(int(max_stamina)) + "    EN " + str(int(energy)) + "/" + str(int(energy_max)) + "    XP " + str(player_xp) + "/" + str(xp_to_next)
 	_update_quest()
 
 
@@ -1080,6 +1385,7 @@ func _show_main_menu() -> void:
 	_clear_menu()
 	_menu_title("BREWBOUND", "A WILDERNESS OF WONDERS")
 	_menu_button("PLAY", _start_game)
+	_menu_button("MISSIONS", _show_missions)
 	_menu_button("CHOOSE SKIN  •  " + selected_skin, _show_skins)
 	_menu_button("RECIPE JOURNAL", _show_journal)
 	_menu_button("OPTIONS", _show_options)
@@ -1090,7 +1396,10 @@ func _start_game() -> void:
 	game_started = true
 	menu_layer.visible = false
 	gameplay_layer.visible = true
-	status_label.text = "Welcome to the wilderness. Find ingredients and brew a form."
+	status_label.text = "No powers yet. Train, collect ingredients, and brew at a cauldron."
+	if bots.is_empty():
+		_spawn_bot_wave("Training Bot",5)
+	_save_progress()
 
 func _show_skins() -> void:
 	_clear_menu()
@@ -1236,8 +1545,11 @@ func _update_fireflies(delta: float) -> void:
 func _update_quest() -> void:
 	if not is_instance_valid(quest_label):
 		return
-	if active_form == "Wanderer":
-		quest_label.text = "QUEST: Gather two ingredients  (" + str(inventory.size()) + "/2)"
+	if mission_active:
+		var m: Dictionary = MissionCatalog.MISSIONS[mission_index]
+		quest_label.text = "MISSION "+str(mission_index+1)+": "+str(m.name)+"  •  "+str(mission_kills)+"/"+str(m.target)
+	elif active_form == "Wanderer":
+		quest_label.text = "QUEST: No powers. Gather form + element ingredients (" + str(inventory.size()) + "/2)"
 	elif active_power == "None":
 		quest_label.text = "QUEST: Brew your first creature"
 	else:
