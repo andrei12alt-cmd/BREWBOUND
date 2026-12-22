@@ -47,6 +47,29 @@ func _build_boss_visual() -> void:
 	shape.radius = 2.0
 	collision.shape = shape
 	add_child(collision)
+	var bar_root := Node3D.new()
+	bar_root.position = Vector3(0,3.1,0)
+	bar_root.scale.x = 4.0
+	add_child(bar_root)
+	var bar_back := MeshInstance3D.new()
+	var back_mesh := BoxMesh.new()
+	back_mesh.size = Vector3(1.5,0.12,0.08)
+	bar_back.mesh = back_mesh
+	var back_mat := StandardMaterial3D.new()
+	back_mat.albedo_color = Color(0.08,0.04,0.04)
+	bar_back.material_override = back_mat
+	bar_root.add_child(bar_back)
+	health_fill = MeshInstance3D.new()
+	var boss_fill_mesh := BoxMesh.new()
+	boss_fill_mesh.size = Vector3(1.4,0.08,0.1)
+	health_fill.mesh = boss_fill_mesh
+	health_fill.position.z = -0.06
+	var boss_fill_mat := StandardMaterial3D.new()
+	boss_fill_mat.albedo_color = Color(0.95,0.12,0.08)
+	boss_fill_mat.emission_enabled = true
+	boss_fill_mat.emission = Color(0.7,0.02,0.01)
+	health_fill.material_override = boss_fill_mat
+	bar_root.add_child(health_fill)
 	slam_warning = MeshInstance3D.new()
 	var ring := CylinderMesh.new()
 	ring.top_radius = 4.5
