@@ -136,7 +136,10 @@ var bots: Array[BotAI] = []
 var mission_index := 0
 var mission_kills := 0
 var mission_active := false
+var mission_brewed := false
+var mission_collected_counts: Dictionary = {}
 var mission_completed: Array[int] = []
+var hard_mode := false
 var mission_label: Label
 var bars_label: Label
 var inventory_panel: Control
@@ -684,7 +687,7 @@ func _spawn_bot_wave(kind: String, amount: int) -> void:
 			bot.name = kind.replace(" ","") + str(i+1)
 			bot.position = player.global_position + Vector3(randf_range(-12,12),1,randf_range(-12,12))
 			add_child(bot)
-			bot.configure("Brawler Bot" if kind == "Training Bot" else kind,mission_index+1,player,self)
+			bot.configure("Brawler Bot" if kind == "Training Bot" else kind,mission_index+1+(10 if hard_mode else 0),player,self)
 		bots.append(bot)
 
 func _punch() -> void:
@@ -841,20 +844,35 @@ func _close_overlay() -> void:
 func _check_mission_progress() -> void:
 	if not mission_active: return
 	var mission: Dictionary = MissionCatalog.MISSIONS[mission_index]
-	if mission_kills >= int(mission.target):
+	var requirements: Dictionary = mission.get("collect",{})
+	var items_done := true
+	for item in requirements.keys():
+		if int(mission_collected_counts.get(item,0)) < int(requirements[item]):
+			items_done = false
+	var power_done := not bool(mission.get("requires_power",false)) or not current_power.is_empty()
+	if mission_kills >= int(mission.target) and items_done and power_done:
 		mission_active = false
-		mission_completed.append(mission_index)
+		if not mission_completed.has(mission_index):
+			mission_completed.append(mission_index)
 		player_xp += int(mission.reward_xp)
 		coins += int(mission.coins)
 		for item in mission.items.keys():
 			for n in range(int(mission.items[item])):
 				inventory.append(str(item))
 		_check_level_up()
-		status_label.text = "MISSION COMPLETE: "+str(mission.name)+"  +"+str(mission.reward_xp)+" XP"
 		_save_progress()
+		game_started = false
+		gameplay_layer.visible = false
+		menu_layer.visible = true
+		_clear_menu()
+		_menu_title("MISSION COMPLETE",str(mission.name)+"  •  +"+str(mission.reward_xp)+" XP  •  +"+str(mission.coins)+" Coins")
+		_menu_button("NEXT MISSION",_show_missions)
+		_menu_button("REPLAY MISSION",_start_mission.bind(mission_index))
+		_menu_button("RETURN TO TITLE",_show_main_menu)
 		_update_hud()
 
 func _start_hard_mode() -> void:
+	hard_mode = true
 	mission_completed.clear()
 	mission_index = 0
 	_show_missions()
@@ -873,6 +891,8 @@ func _start_mission(index: int) -> void:
 	if index > 0 and not mission_completed.has(index-1): return
 	mission_index = index
 	mission_kills = 0
+	mission_brewed = false
+	mission_collected_counts.clear()
 	mission_active = true
 	game_started = true
 	menu_layer.visible = false
@@ -899,6 +919,7 @@ func _save_progress() -> void:
 	cfg.set_value("save","current_power",current_power)
 	cfg.set_value("save","unlocked_mission",mission_completed.size())
 	cfg.set_value("save","completed",mission_completed)
+	cfg.set_value("save","hard_mode",hard_mode)
 	cfg.save("user://brewbound_save.cfg")
 
 func _load_progress() -> void:
@@ -920,6 +941,7 @@ func _load_progress() -> void:
 	energy = float(cfg.get_value("save","energy",100.0))
 	current_power = cfg.get_value("save","current_power",{})
 	mission_completed.clear()
+	hard_mode = bool(cfg.get_value("save","hard_mode",false))
 	var saved_completed: Array = cfg.get_value("save","completed",[])
 	for mission_id in saved_completed:
 		mission_completed.append(int(mission_id))
@@ -1099,7 +1121,10 @@ func _collect_nearby() -> void:
 		return
 	inventory.append(data.name)
 	collected_data.append(data)
+	if mission_active:
+		mission_collected_counts[data.name] = int(mission_collected_counts.get(data.name,0))+1
 	_save_progress()
+	_check_mission_progress()
 	nearby_ingredient.queue_free()
 	nearby_ingredient = null
 	status_label.text = "Collected " + data.name + "."
@@ -1120,6 +1145,7 @@ func _brew() -> void:
 		status_label.text = "First slot needs a form ingredient; second needs an element ingredient."
 		return
 	current_power = result
+	mission_brewed = true
 	active_form = str(result.form)
 	active_power = str(result.power_name)
 	active_color = result.color
