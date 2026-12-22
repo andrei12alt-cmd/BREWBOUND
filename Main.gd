@@ -688,6 +688,7 @@ func _brew() -> void:
 	var recipe_name := first.name + " + " + second.name + " → " + active_form + " / " + active_power
 	if not recipes_discovered.has(recipe_name):
 		recipes_discovered.append(recipe_name)
+		_save_settings()
 	_apply_form_movement()
 	var body_mesh := player.get_node("Body") as MeshInstance3D
 	var mat := StandardMaterial3D.new()
