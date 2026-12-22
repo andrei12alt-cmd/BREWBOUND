@@ -178,8 +178,13 @@ var power_form_piece: MeshInstance3D
 var cauldron_world_position := Vector3(0,0,-4) * 3.16227766
 
 func _ready() -> void:
+	# Never leave the device on a static splash if deferred startup stalls.
+	# Build the lightweight home menu immediately; the 3D world is loaded only
+	# after PLAY is pressed.
 	_show_loading_screen()
-	call_deferred("_startup_sequence")
+	if is_instance_valid(loading_layer):
+		loading_layer.visible = false
+	_build_menu()
 
 
 func _show_loading_screen() -> void:
