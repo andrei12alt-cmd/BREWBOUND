@@ -106,6 +106,7 @@ var minimap_enabled := true
 var minimap_control: MiniMap
 var resume_from_pause := false
 var sprint_held := false
+var sprint_exhausted := false
 var stamina := 100.0
 var max_stamina := 100.0
 var stamina_regen_delay := 0.0
@@ -142,6 +143,10 @@ var mission_completed: Array[int] = []
 var hard_mode := false
 var mission_label: Label
 var bars_label: Label
+var health_bar: ProgressBar
+var stamina_bar: ProgressBar
+var energy_bar: ProgressBar
+var xp_bar: ProgressBar
 var inventory_panel: Control
 var stat_panel: Control
 var power_form_piece: MeshInstance3D
@@ -600,15 +605,19 @@ func _build_ui() -> void:
 	layer.visible = false
 	add_child(layer)
 	var panel := ColorRect.new()
-	panel.color = Color(0.025,0.045,0.055,0.78)
+	panel.color = Color(0.025,0.045,0.055,0.82)
 	panel.position = Vector2(16,14)
-	panel.size = Vector2(420,116)
+	panel.size = Vector2(420,190)
 	layer.add_child(panel)
 
 	form_label = _make_label(layer, "BREWBOUND  |  " + active_form, Vector2(30,22), 22)
 	inventory_label = _make_label(layer, "Satchel: empty", Vector2(30,56), 17)
 	energy_label = _make_label(layer, "Energy: 100", Vector2(30,84), 17)
 	bars_label = _make_label(layer,"HP 100  ST 100  EN 100  XP 0/100",Vector2(30,112),15)
+	health_bar = _make_hud_bar(layer,Vector2(30,139),Color(0.88,0.24,0.2))
+	stamina_bar = _make_hud_bar(layer,Vector2(30,151),Color(0.26,0.82,0.38))
+	energy_bar = _make_hud_bar(layer,Vector2(30,163),Color(0.25,0.62,0.95))
+	xp_bar = _make_hud_bar(layer,Vector2(30,175),Color(0.85,0.72,0.28))
 	status_label = _make_label(layer, "Explore and collect glowing ingredients.", Vector2(460,24), 18)
 	quest_label = _make_label(layer, "QUEST: Gather two ingredients", Vector2(460,54), 16)
 	_make_button(layer, "Ⅱ", Vector2(1160,22), Vector2(58,52), _pause_game)
@@ -952,6 +961,24 @@ func _load_progress() -> void:
 		_apply_power_color()
 		_rebuild_form_appearance()
 
+func _make_hud_bar(parent: Node, pos: Vector2, tint: Color) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.position = pos
+	bar.size = Vector2(385,8)
+	bar.min_value = 0
+	bar.max_value = 100
+	bar.show_percentage = false
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = tint
+	fill.set_corner_radius_all(3)
+	var background := StyleBoxFlat.new()
+	background.bg_color = Color(0.08,0.12,0.12,0.95)
+	background.set_corner_radius_all(3)
+	bar.add_theme_stylebox_override("fill",fill)
+	bar.add_theme_stylebox_override("background",background)
+	parent.add_child(bar)
+	return bar
+
 func _make_label(parent: Node, value: String, pos: Vector2, font_size: int) -> Label:
 	var label := Label.new()
 	label.text = value
@@ -1051,7 +1078,7 @@ func _physics_process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): input_vector.y += 1.0
 	input_vector = input_vector.limit_length(1.0)
 	var direction := Vector3(input_vector.x,0,input_vector.y).rotated(Vector3.UP, camera_yaw)
-	var sprinting := sprint_held or Input.is_key_pressed(KEY_SHIFT)
+	var sprinting := (sprint_held or Input.is_key_pressed(KEY_SHIFT)) and not sprint_exhausted
 	if sprinting and stamina > 0.0 and input_vector.length() > 0.05:
 		stamina = maxf(0.0,stamina - delta * (22.0 + stamina_stat * 1.5))
 		stamina_regen_delay = 1.0
@@ -1060,7 +1087,10 @@ func _physics_process(delta: float) -> void:
 		if stamina_regen_delay <= 0.0:
 			stamina = minf(max_stamina,stamina + delta * (18.0 + stamina_stat * 2.0))
 	if stamina <= 0.0:
+		sprint_exhausted = true
 		sprinting = false
+	if sprint_exhausted and stamina >= max_stamina * 0.25:
+		sprint_exhausted = false
 	if camera:
 		camera.fov = lerpf(camera.fov,86.0 if sprinting else 75.0,delta * 5.0)
 	var walk_speed := 6.0 + speed_stat * 0.25
@@ -1454,6 +1484,10 @@ func _update_hud() -> void:
 		energy_label.text = "Energy " + str(int(energy)) + "/" + str(int(energy_max))
 	if is_instance_valid(bars_label):
 		bars_label.text = "HP " + str(int(health)) + "/" + str(int(max_health)) + "    ST " + str(int(stamina)) + "/" + str(int(max_stamina)) + "    EN " + str(int(energy)) + "/" + str(int(energy_max)) + "    XP " + str(player_xp) + "/" + str(xp_to_next)
+	if is_instance_valid(health_bar): health_bar.value = health / max_health * 100.0
+	if is_instance_valid(stamina_bar): stamina_bar.value = stamina / max_stamina * 100.0
+	if is_instance_valid(energy_bar): energy_bar.value = energy / energy_max * 100.0
+	if is_instance_valid(xp_bar): xp_bar.value = float(player_xp) / float(xp_to_next) * 100.0
 	_update_quest()
 
 
