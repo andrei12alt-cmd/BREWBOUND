@@ -138,6 +138,7 @@ var current_power: Dictionary = {}
 var bots: Array[BotAI] = []
 var mission_index := 0
 var mission_kills := 0
+var mission_wave := 0
 var mission_active := false
 var mission_brewed := false
 var mission_collected_counts: Dictionary = {}
@@ -690,7 +691,11 @@ func _apply_power_color() -> void:
 	body.material_override = mat
 
 func _spawn_bot_wave(kind: String, amount: int) -> void:
-	for i in range(amount):
+	for existing in bots.duplicate():
+		if not is_instance_valid(existing) or existing.is_dead:
+			bots.erase(existing)
+	if bots.size() >= 20: return
+	for i in range(mini(amount,20-bots.size())):
 		var bot: BotAI
 		if kind == "OMEGA":
 			bot = OmegaBoss.new()
@@ -749,6 +754,8 @@ func on_bot_defeated(kind: String, drop_position: Vector3) -> void:
 	player_xp += 25 if kind != "Elite Bot" else 100
 	coins += randi_range(2,8)
 	mission_kills += 1
+	if mission_active and mission_index == 11:
+		call_deferred("_advance_arena_wave")
 	if randf() < 0.12:
 		var potion := "Health Potion" if randf() < 0.5 else "Energy Potion"
 		inventory_counts[potion] = int(inventory_counts.get(potion,0))+1
@@ -879,6 +886,25 @@ func _close_overlay() -> void:
 		if pause_menu_open: _show_pause_menu()
 		else: _show_main_menu()
 
+func _advance_arena_wave() -> void:
+	if not mission_active or mission_index != 11: return
+	var alive := 0
+	for bot in bots:
+		if is_instance_valid(bot) and not bot.is_dead:
+			alive += 1
+	if alive > 0: return
+	if mission_wave >= 5:
+		mission_kills = 5
+		_check_mission_progress()
+		return
+	mission_wave += 1
+	match mission_wave:
+		2: _spawn_bot_wave("Runner Bot",4)
+		3: _spawn_bot_wave("Tank Bot",3)
+		4: _spawn_bot_wave("Shooter Bot",4)
+		5: _spawn_bot_wave("Elite Bot",2)
+	status_label.text = "ARENA WAVE "+str(mission_wave)+"/5"
+
 func _check_mission_progress() -> void:
 	if not mission_active: return
 	var mission: Dictionary = MissionCatalog.MISSIONS[mission_index]
@@ -939,8 +965,12 @@ func _start_mission(index: int) -> void:
 		if is_instance_valid(bot): bot.queue_free()
 	bots.clear()
 	var mission: Dictionary = MissionCatalog.MISSIONS[index]
-	var spawn_amount := 1 if str(mission.kind) == "OMEGA" else int(mission.target)+1
-	_spawn_bot_wave(str(mission.kind),spawn_amount)
+	if index == 11:
+		mission_wave = 1
+		_spawn_bot_wave("Brawler Bot",3)
+	else:
+		var spawn_amount := 1 if str(mission.kind) == "OMEGA" else int(mission.target)+1
+		_spawn_bot_wave(str(mission.kind),spawn_amount)
 	status_label.text = "MISSION "+str(index+1)+": "+str(mission.name)
 	_update_quest()
 
@@ -1755,7 +1785,7 @@ func _update_quest() -> void:
 		return
 	if mission_active:
 		var m: Dictionary = MissionCatalog.MISSIONS[mission_index]
-		quest_label.text = "MISSION "+str(mission_index+1)+": "+str(m.name)+"  •  "+str(mission_kills)+"/"+str(m.target)
+		quest_label.text = "MISSION "+str(mission_index+1)+": "+str(m.name)+"  •  "+(str(mission_wave)+"/5 waves" if mission_index == 11 else str(mission_kills)+"/"+str(m.target))
 	elif active_form == "Wanderer":
 		quest_label.text = "QUEST: No powers. Gather form + element ingredients (" + str(inventory.size()) + "/2)"
 	elif active_power == "None":
