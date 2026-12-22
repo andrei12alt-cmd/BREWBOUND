@@ -45,11 +45,20 @@ var form_details_root: Node3D
 var walk_phase := 0.0
 var animation_time := 0.0
 var texture_seed := 17
+var gameplay_layer: CanvasLayer
+var menu_layer: CanvasLayer
+var menu_content: VBoxContainer
+var game_started := false
+var selected_skin := "Meadow"
+var selected_skin_color := Color(0.92,0.72,0.38)
+var camera_sensitivity := 0.006
+var graphics_glow := true
 
 func _ready() -> void:
 	_build_world()
 	_build_player()
 	_build_ui()
+	_build_menu()
 	_update_hud()
 
 
@@ -471,6 +480,8 @@ func _build_player() -> void:
 
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
+	gameplay_layer = layer
+	layer.visible = false
 	add_child(layer)
 	var panel := ColorRect.new()
 	panel.color = Color(0.025,0.045,0.055,0.78)
@@ -557,21 +568,23 @@ func _unhandled_input(event: InputEvent) -> void:
 			camera_drag_active = false
 	elif event is InputEventScreenDrag and camera_drag_active:
 		var drag_delta: Vector2 = event.position - camera_last_touch
-		camera_yaw -= drag_delta.x * 0.006
-		camera_pitch = clampf(camera_pitch + drag_delta.y * 0.004, 0.12, 1.05)
+		camera_yaw -= drag_delta.x * camera_sensitivity
+		camera_pitch = clampf(camera_pitch + drag_delta.y * camera_sensitivity * 0.67, 0.12, 1.05)
 		camera_last_touch = event.position
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		camera_drag_active = event.pressed
 		camera_last_touch = event.position
 	elif event is InputEventMouseMotion and camera_drag_active and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		var mouse_delta: Vector2 = event.position - camera_last_touch
-		camera_yaw -= mouse_delta.x * 0.006
-		camera_pitch = clampf(camera_pitch + mouse_delta.y * 0.004, 0.12, 1.05)
+		camera_yaw -= mouse_delta.x * camera_sensitivity
+		camera_pitch = clampf(camera_pitch + mouse_delta.y * camera_sensitivity * 0.67, 0.12, 1.05)
 		camera_last_touch = event.position
 
 func _physics_process(delta: float) -> void:
 	world_time += delta
 	_animate_world(delta)
+	if not game_started:
+		return
 	var input_vector := move_vector
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): input_vector.x -= 1.0
 	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): input_vector.x += 1.0
@@ -904,3 +917,160 @@ func _update_power_effect(delta: float) -> void:
 func _update_hud() -> void:
 	form_label.text = "BREWBOUND  |  " + active_form + "  •  " + str(snappedf(move_speed, 0.1)) + " speed"
 	inventory_label.text = "Satchel: " + (", ".join(PackedStringArray(inventory)) if not inventory.is_empty() else "empty")
+
+
+func _build_menu() -> void:
+	menu_layer = CanvasLayer.new()
+	menu_layer.layer = 10
+	add_child(menu_layer)
+	var backdrop := ColorRect.new()
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.color = Color(0.018,0.045,0.045,0.96)
+	menu_layer.add_child(backdrop)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	menu_layer.add_child(center)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(440, 0)
+	panel.add_theme_stylebox_override("panel", _menu_panel_style())
+	center.add_child(panel)
+	menu_content = VBoxContainer.new()
+	menu_content.add_theme_constant_override("separation", 12)
+	panel.add_child(menu_content)
+	_show_main_menu()
+
+func _menu_panel_style() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.035,0.085,0.078,0.97)
+	style.border_color = Color(0.55,0.76,0.48,0.9)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(22)
+	style.content_margin_left = 28
+	style.content_margin_right = 28
+	style.content_margin_top = 24
+	style.content_margin_bottom = 24
+	return style
+
+func _clear_menu() -> void:
+	for child in menu_content.get_children():
+		child.queue_free()
+
+func _menu_title(caption: String, subtitle: String = "") -> void:
+	var title := Label.new()
+	title.text = caption
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 34)
+	title.add_theme_color_override("font_color", Color(0.85,0.94,0.68))
+	menu_content.add_child(title)
+	if subtitle != "":
+		var note := Label.new()
+		note.text = subtitle
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		note.add_theme_font_size_override("font_size", 15)
+		note.add_theme_color_override("font_color", Color(0.75,0.83,0.77))
+		menu_content.add_child(note)
+
+func _menu_button(caption: String, action: Callable) -> void:
+	var button := Button.new()
+	button.text = caption
+	button.custom_minimum_size = Vector2(340, 52)
+	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	button.add_theme_font_size_override("font_size", 20)
+	button.add_theme_color_override("font_color", Color(0.96,0.98,0.91))
+	button.add_theme_stylebox_override("normal", _button_style(Color(0.10,0.25,0.20,0.98)))
+	button.add_theme_stylebox_override("hover", _button_style(Color(0.17,0.38,0.27,1.0)))
+	button.pressed.connect(action)
+	menu_content.add_child(button)
+
+func _show_main_menu() -> void:
+	_clear_menu()
+	_menu_title("BREWBOUND", "A WILDERNESS OF WONDERS")
+	_menu_button("PLAY", _start_game)
+	_menu_button("CHOOSE SKIN  •  " + selected_skin, _show_skins)
+	_menu_button("OPTIONS", _show_options)
+	_menu_button("HOW TO PLAY", _show_how_to_play)
+	_menu_button("CREDITS", _show_credits)
+
+func _start_game() -> void:
+	game_started = true
+	menu_layer.visible = false
+	gameplay_layer.visible = true
+	status_label.text = "Welcome to the wilderness. Find ingredients and brew a form."
+
+func _show_skins() -> void:
+	_clear_menu()
+	_menu_title("SKIN COLLECTION", "Choose your adventurer's appearance")
+	var skins := [{"name":"Meadow","color":Color(0.92,0.72,0.38)},{"name":"Forest","color":Color(0.30,0.78,0.39)},{"name":"Ocean","color":Color(0.25,0.62,0.95)},{"name":"Lavender","color":Color(0.68,0.43,0.91)},{"name":"Sunset","color":Color(0.98,0.38,0.20)},{"name":"Frost","color":Color(0.58,0.88,0.98)}]
+	for skin in skins:
+		var skin_button := Button.new()
+		skin_button.text = ("✓  " if selected_skin == skin.name else "") + skin.name
+		skin_button.custom_minimum_size = Vector2(340,46)
+		skin_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		skin_button.add_theme_font_size_override("font_size",18)
+		skin_button.add_theme_color_override("font_color",Color(0.96,0.98,0.91))
+		skin_button.add_theme_stylebox_override("normal",_button_style(skin.color.darkened(0.48)))
+		skin_button.pressed.connect(_select_skin.bind(skin.name,skin.color))
+		menu_content.add_child(skin_button)
+	_menu_button("BACK", _show_main_menu)
+
+func _select_skin(skin_name: String, tint: Color) -> void:
+	selected_skin = skin_name
+	selected_skin_color = tint
+	if is_instance_valid(player_body_mesh):
+		var material := StandardMaterial3D.new()
+		material.albedo_color = active_color * tint / Color(0.92,0.72,0.38)
+		player_body_mesh.material_override = material
+	_show_skins()
+
+func _show_options() -> void:
+	_clear_menu()
+	_menu_title("OPTIONS", "Adjust your adventure")
+	var sensitivity_label := Label.new()
+	sensitivity_label.text = "Camera sensitivity"
+	sensitivity_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sensitivity_label.add_theme_color_override("font_color",Color(0.9,0.94,0.87))
+	menu_content.add_child(sensitivity_label)
+	var slider := HSlider.new()
+	slider.custom_minimum_size = Vector2(320,32)
+	slider.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	slider.min_value = 0.002
+	slider.max_value = 0.012
+	slider.step = 0.001
+	slider.value = camera_sensitivity
+	slider.value_changed.connect(func(value: float): camera_sensitivity = value)
+	menu_content.add_child(slider)
+	var glow_toggle := CheckButton.new()
+	glow_toggle.text = "World glow effects"
+	glow_toggle.button_pressed = graphics_glow
+	glow_toggle.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	glow_toggle.toggled.connect(func(enabled: bool):
+		graphics_glow = enabled
+		var env_node := get_node_or_null("WorldEnvironment") as WorldEnvironment
+		if env_node != null and env_node.environment != null:
+			env_node.environment.glow_enabled = enabled
+	)
+	menu_content.add_child(glow_toggle)
+	_menu_button("BACK", _show_main_menu)
+
+func _show_how_to_play() -> void:
+	_clear_menu()
+	_menu_title("HOW TO PLAY", "Your first steps in the wild")
+	var guide := Label.new()
+	guide.text = "MOVE  •  Use the on-screen arrows\nJUMP  •  Cross rocks and uneven ground\nCOLLECT  •  Gather glowing finds\nMINE  •  Strike crystal deposits three times\nBREW  •  Combine your first two ingredients\nPOWER  •  Unleash your brewed ability\n\nYour first ingredient chooses your creature form.\nYour second ingredient chooses its power."
+	guide.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	guide.add_theme_font_size_override("font_size",16)
+	guide.add_theme_color_override("font_color",Color(0.88,0.93,0.86))
+	menu_content.add_child(guide)
+	_menu_button("BACK", _show_main_menu)
+
+func _show_credits() -> void:
+	_clear_menu()
+	_menu_title("CREDITS", "BREWBOUND")
+	var credits := Label.new()
+	credits.text = "A cozy wilderness adventure\nBuilt with Godot\n\nExplore the unknown.\nMake every brew your own."
+	credits.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	credits.add_theme_font_size_override("font_size",18)
+	credits.add_theme_color_override("font_color",Color(0.88,0.93,0.86))
+	menu_content.add_child(credits)
+	_menu_button("BACK", _show_main_menu)
