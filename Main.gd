@@ -178,12 +178,11 @@ var power_form_piece: MeshInstance3D
 var cauldron_world_position := Vector3(0,0,-4) * 3.16227766
 
 func _ready() -> void:
-	# Never leave the device on a static splash if deferred startup stalls.
-	# Build the lightweight home menu immediately; the 3D world is loaded only
-	# after PLAY is pressed.
-	_show_loading_screen()
-	if is_instance_valid(loading_layer):
-		loading_layer.visible = false
+	# The title menu is the first screen. Do not create or wait for any world
+	# geometry, textures, bots, or loading sequence during application startup.
+	var startup_splash := get_node_or_null("StartupSplash")
+	if is_instance_valid(startup_splash):
+		startup_splash.queue_free()
 	_build_menu()
 
 
@@ -294,13 +293,14 @@ func _make_surface_texture(base: Color, variation: float, frequency: float) -> T
 	noise.frequency = 0.045 * frequency
 	noise.fractal_octaves = 3
 	noise.fractal_gain = 0.52
-	var image := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	var texture_size := 32 if OS.has_feature("lite") else 64
+	var image := Image.create(texture_size, texture_size, false, Image.FORMAT_RGBA8)
 	var detail_noise := FastNoiseLite.new()
 	detail_noise.seed = texture_seed + 991
 	detail_noise.frequency = 0.19 * frequency
 	detail_noise.fractal_octaves = 2
-	for y in range(64):
-		for x in range(64):
+	for y in range(texture_size):
+		for x in range(texture_size):
 			var n := noise.get_noise_2d(float(x), float(y))
 			var detail := detail_noise.get_noise_2d(float(x), float(y)) * 0.22
 			var shade := 1.0 + n * variation + detail * variation
@@ -1860,7 +1860,7 @@ func _update_hud() -> void:
 func _build_menu() -> void:
 	_load_settings()
 	menu_layer = CanvasLayer.new()
-	menu_layer.layer = 10
+	menu_layer.layer = 200
 	add_child(menu_layer)
 	var backdrop := ColorRect.new()
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
