@@ -29,6 +29,10 @@ var collected_data: Array[Dictionary] = []
 var active_form := "Wanderer"
 var active_power := "None"
 var active_color := Color(0.92,0.72,0.38)
+var move_speed := 6.0
+var jump_strength := 7.0
+var max_jumps := 1
+var jump_count := 0
 var world_time := 0.0
 var camera_yaw := 0.0
 var camera_pitch := 0.48
@@ -438,11 +442,14 @@ func _physics_process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): input_vector.y += 1.0
 	input_vector = input_vector.limit_length(1.0)
 	var direction := Vector3(input_vector.x,0,input_vector.y).rotated(Vector3.UP, camera_yaw)
-	player.velocity.x = direction.x * 6.0
-	player.velocity.z = direction.z * 6.0
-	if jump_requested or Input.is_key_pressed(KEY_SPACE):
-		if player.is_on_floor():
-			player.velocity.y = 7.0
+	player.velocity.x = direction.x * move_speed
+	player.velocity.z = direction.z * move_speed
+	if player.is_on_floor():
+		jump_count = 0
+	if jump_requested or Input.is_action_just_pressed("ui_accept"):
+		if jump_count < max_jumps:
+			player.velocity.y = jump_strength
+			jump_count += 1
 		jump_requested = false
 	if not player.is_on_floor():
 		player.velocity.y -= 20.0 * delta
@@ -490,6 +497,7 @@ func _brew() -> void:
 	active_form = first.form
 	active_power = second.power
 	active_color = first.color
+	_apply_form_movement()
 	var body_mesh := player.get_node("Body") as MeshInstance3D
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = active_color
@@ -501,8 +509,43 @@ func _brew() -> void:
 	collected_data.remove_at(0)
 	collected_data.remove_at(0)
 	energy = 100.0
-	status_label.text = "Brewed " + active_form + " with " + active_power + "!"
+	status_label.text = "Brewed " + active_form + " — " + _form_description() + " | " + active_power + "!"
 	_update_hud()
+
+
+func _apply_form_movement() -> void:
+	# The first ingredient determines the form and its traversal feel.
+	move_speed = 6.0
+	jump_strength = 7.0
+	max_jumps = 1
+	match active_form:
+		"Sproutling":
+			move_speed = 6.2
+			jump_strength = 7.2
+		"Skyling":
+			move_speed = 7.0
+			jump_strength = 7.5
+			max_jumps = 2
+		"Cinder beast":
+			move_speed = 7.6
+			jump_strength = 8.0
+		"Shellback":
+			move_speed = 4.7
+			jump_strength = 6.2
+		"Frostling":
+			move_speed = 6.6
+			jump_strength = 7.4
+	jump_count = 0
+	_update_hud()
+
+func _form_description() -> String:
+	match active_form:
+		"Sproutling": return "balanced movement"
+		"Skyling": return "double jump unlocked"
+		"Cinder beast": return "fast and powerful leaps"
+		"Shellback": return "heavy, steady movement"
+		"Frostling": return "swift movement"
+	return "wandering"
 
 func _use_power() -> void:
 	if active_power == "None":
@@ -564,5 +607,5 @@ func _update_power_effect(delta: float) -> void:
 		power_effect = null
 
 func _update_hud() -> void:
-	form_label.text = "BREWBOUND  |  " + active_form
+	form_label.text = "BREWBOUND  |  " + active_form + "  •  " + str(snappedf(move_speed, 0.1)) + " speed"
 	inventory_label.text = "Satchel: " + (", ".join(PackedStringArray(inventory)) if not inventory.is_empty() else "empty")
