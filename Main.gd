@@ -264,7 +264,7 @@ func _build_world() -> void:
 	_add_cauldron(Vector3(0,0,-4))
 	# A couple of discoverable starter finds; most ingredients require mining.
 	_spawn_ingredient(Vector3(-8,0.8,-8), ingredients[0])
-	_spawn_ingredient(Vector3(8,0.8,-8), ingredients[1])
+	_spawn_ingredient(Vector3(8,0.8,-8), ingredients[5])
 
 	# Resource clusters: each region has ingredients that hint at later forms/powers.
 	for i in range(5):
@@ -704,6 +704,16 @@ func _punch() -> void:
 			var toward := bot.global_position - player.global_position
 			if toward.dot(-player.global_transform.basis.z) > 0.15:
 				bot.take_damage(damage,-player.global_transform.basis.z * knock + Vector3.UP * 2.0)
+				var damage_text := Label3D.new()
+				damage_text.text = str(int(damage))
+				damage_text.position = bot.global_position + Vector3(0,1.8,0)
+				damage_text.font_size = 48
+				damage_text.modulate = Color(1.0,0.82,0.3)
+				add_child(damage_text)
+				var fade := create_tween()
+				fade.tween_property(damage_text,"position",damage_text.position+Vector3(0,1.2,0),0.65)
+				fade.parallel().tween_property(damage_text,"modulate:a",0.0,0.65)
+				fade.tween_callback(damage_text.queue_free)
 				hit_count += 1
 	status_label.text = "Punch combo " + str(punch_combo) + "  •  " + str(int(damage)) + " damage" if hit_count > 0 else "Punch combo " + str(punch_combo)
 
@@ -963,15 +973,29 @@ func _unhandled_input(event: InputEvent) -> void:
 			_use_power()
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			camera_drag_active = true
-			camera_last_touch = event.position
+			if event.position.x < get_viewport().get_visible_rect().size.x * 0.45:
+				joystick_touch = event.index
+				joystick_origin = event.position
+				joystick_value = Vector2.ZERO
+			else:
+				camera_drag_active = true
+				camera_last_touch = event.position
 		else:
-			camera_drag_active = false
-	elif event is InputEventScreenDrag and camera_drag_active:
-		var drag_delta: Vector2 = event.position - camera_last_touch
-		camera_yaw -= drag_delta.x * camera_sensitivity
-		camera_pitch = clampf(camera_pitch + drag_delta.y * camera_sensitivity * 0.67, 0.12, 1.05)
-		camera_last_touch = event.position
+			if event.index == joystick_touch:
+				joystick_touch = -1
+				joystick_value = Vector2.ZERO
+				move_vector = Vector2.ZERO
+			if camera_drag_active:
+				camera_drag_active = false
+	elif event is InputEventScreenDrag:
+		if event.index == joystick_touch:
+			joystick_value = ((event.position - joystick_origin) / 70.0).limit_length(1.0)
+			move_vector = joystick_value
+		elif camera_drag_active:
+			var drag_delta: Vector2 = event.position - camera_last_touch
+			camera_yaw -= drag_delta.x * camera_sensitivity
+			camera_pitch = clampf(camera_pitch + drag_delta.y * camera_sensitivity * 0.67, 0.12, 1.05)
+			camera_last_touch = event.position
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
 		camera_drag_active = event.pressed
 		camera_last_touch = event.position
@@ -998,7 +1022,7 @@ func _physics_process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): input_vector.y -= 1.0
 	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): input_vector.y += 1.0
 	input_vector = input_vector.limit_length(1.0)
- 	var direction := Vector3(input_vector.x,0,input_vector.y).rotated(Vector3.UP, camera_yaw)
+	var direction := Vector3(input_vector.x,0,input_vector.y).rotated(Vector3.UP, camera_yaw)
 	var sprinting := sprint_held or Input.is_key_pressed(KEY_SHIFT)
 	if sprinting and stamina > 0.0 and input_vector.length() > 0.05:
 		stamina = maxf(0.0,stamina - delta * (22.0 + stamina_stat * 1.5))
@@ -1036,7 +1060,7 @@ func _physics_process(delta: float) -> void:
 	if brew_requested:
 		_brew()
 		brew_requested = false
- 	if attack_requested:
+	if attack_requested:
 		_use_power()
 		attack_requested = false
 	if punch_requested:
@@ -1050,7 +1074,7 @@ func _physics_process(delta: float) -> void:
 	energy = minf(energy_max,energy + delta * 3.0)
 	_update_hud()
 	if Input.is_key_pressed(KEY_E):
-		_collect_nearby()
+		_interact_action()
 
 func _collect_nearby() -> void:
 	if nearby_ingredient == null or not is_instance_valid(nearby_ingredient):
