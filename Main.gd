@@ -1,5 +1,39 @@
 extends Node3D
 
+class MiniMap extends Control:
+	var target: Node3D
+	var map_range := 120.0
+	var region_points: Array[Vector2] = [
+		Vector2(0,0), Vector2(-32,-16), Vector2(32,-17), Vector2(-32,32),
+		Vector2(32,32), Vector2(0,-48), Vector2(-66,0), Vector2(66,0),
+		Vector2(0,66), Vector2(0,-76), Vector2(-132,-35), Vector2(132,-35),
+		Vector2(-118,112), Vector2(120,120), Vector2(0,145), Vector2(0,-145)
+	]
+	func _process(_delta: float) -> void:
+		queue_redraw()
+	func _draw() -> void:
+		var bounds := Rect2(Vector2.ZERO, size)
+		draw_rect(bounds, Color(0.025,0.055,0.052,0.90), true)
+		draw_rect(bounds, Color(0.62,0.82,0.58,0.95), false, 2.0)
+		var center := size * 0.5
+		for offset in [-0.25,0.0,0.25]:
+			draw_line(Vector2(size.x * (0.5 + offset),8),Vector2(size.x * (0.5 + offset),size.y - 8),Color(0.35,0.48,0.40,0.32),1.0)
+			draw_line(Vector2(8,size.y * (0.5 + offset)),Vector2(size.x - 8,size.y * (0.5 + offset)),Color(0.35,0.48,0.40,0.32),1.0)
+		if not is_instance_valid(target):
+			return
+		var scale_factor := (size.x - 24.0) / (map_range * 2.0)
+		for point in region_points:
+			var relative := Vector2(point.x - target.global_position.x / 3.16227766, point.y - target.global_position.z / 3.16227766)
+			if relative.length() <= map_range:
+				var marker := center + Vector2(relative.x,relative.y) * scale_factor
+				draw_circle(marker,3.0,Color(0.68,0.83,0.57,0.9))
+		draw_circle(center,5.0,Color(1.0,0.82,0.30))
+		draw_line(center + Vector2(0,-9),center + Vector2(0,9),Color(1.0,0.9,0.65),2.0)
+		draw_line(center + Vector2(-9,0),center + Vector2(9,0),Color(1.0,0.9,0.65),2.0)
+		var font := get_theme_default_font()
+		if font:
+			draw_string(font,Vector2(size.x - 18,18),"N",HORIZONTAL_ALIGNMENT_LEFT, -1,11,Color(0.9,0.95,0.82))
+
 const WORLD_SIZE := 42.0
 var player: CharacterBody3D
 var camera: Camera3D
@@ -60,6 +94,8 @@ var fireflies: Array[MeshInstance3D] = []
 var quest_label: Label
 var recipes_discovered: Array[String] = []
 var pause_menu_open := false
+var minimap_enabled := true
+var minimap_control: MiniMap
 var resume_from_pause := false
 
 func _ready() -> void:
@@ -225,6 +261,15 @@ func _build_world() -> void:
 	_add_flower_patch(Vector3(-132,0.08,-35), 36, Color(0.58,0.88,0.66))
 	_add_flower_patch(Vector3(132,0.08,-35), 36, Color(1.0,0.48,0.24))
 	_add_fireflies()
+	# Scale the complete world assembly to create roughly ten times the explorable area.
+	var world_root := Node3D.new()
+	world_root.name = "ExpandedWorld"
+	add_child(world_root)
+	for world_node in get_children():
+		if world_node != world_root:
+			remove_child(world_node)
+			world_root.add_child(world_node)
+	world_root.scale = Vector3.ONE * 3.16227766
 
 func _add_ground(pos: Vector3, dimensions: Vector3, tint: Color, label: String) -> void:
 	var body := StaticBody3D.new()
@@ -516,6 +561,13 @@ func _build_ui() -> void:
 	status_label = _make_label(layer, "Explore and collect glowing ingredients.", Vector2(460,24), 18)
 	quest_label = _make_label(layer, "QUEST: Gather two ingredients", Vector2(460,54), 16)
 	_make_button(layer, "Ⅱ", Vector2(1160,22), Vector2(58,52), _pause_game)
+	minimap_control = MiniMap.new()
+	minimap_control.name = "WorldMinimap"
+	minimap_control.position = Vector2(1050,92)
+	minimap_control.size = Vector2(190,190)
+	minimap_control.target = player
+	minimap_control.visible = minimap_enabled
+	layer.add_child(minimap_control)
 
 	_make_button(layer, "▲", Vector2(112,560), Vector2(76,70), _move_up_press, _move_up_release)
 	_make_button(layer, "▼", Vector2(112,640), Vector2(76,64), _move_down_press, _move_down_release)
@@ -1087,6 +1139,17 @@ func _show_options() -> void:
 		_save_settings()
 	)
 	menu_content.add_child(slider)
+	var minimap_toggle := CheckButton.new()
+	minimap_toggle.text = "Show world minimap"
+	minimap_toggle.button_pressed = minimap_enabled
+	minimap_toggle.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	minimap_toggle.toggled.connect(func(enabled: bool):
+		minimap_enabled = enabled
+		if is_instance_valid(minimap_control):
+			minimap_control.visible = enabled
+		_save_settings()
+	)
+	menu_content.add_child(minimap_toggle)
 	var glow_toggle := CheckButton.new()
 	glow_toggle.text = "World glow effects"
 	glow_toggle.button_pressed = graphics_glow
@@ -1098,7 +1161,7 @@ func _show_options() -> void:
 		_save_settings()
 	)
 	menu_content.add_child(glow_toggle)
-	_menu_button("BACK", _show_main_menu)
+	_menu_button("BACK", _show_pause_menu if pause_menu_open else _show_main_menu)
 
 func _show_how_to_play() -> void:
 	_clear_menu()
@@ -1185,6 +1248,7 @@ func _save_settings() -> void:
 	config.set_value("player","skin_color",selected_skin_color)
 	config.set_value("options","camera_sensitivity",camera_sensitivity)
 	config.set_value("options","graphics_glow",graphics_glow)
+	config.set_value("options","minimap_enabled",minimap_enabled)
 	config.set_value("progress","recipes",recipes_discovered)
 	config.save("user://brewbound.cfg")
 
@@ -1196,6 +1260,7 @@ func _load_settings() -> void:
 	selected_skin_color = config.get_value("player","skin_color",Color(0.92,0.72,0.38))
 	camera_sensitivity = float(config.get_value("options","camera_sensitivity",0.006))
 	graphics_glow = bool(config.get_value("options","graphics_glow",true))
+	minimap_enabled = bool(config.get_value("options","minimap_enabled",true))
 	var saved_recipes: Array = config.get_value("progress","recipes",[])
 	recipes_discovered.clear()
 	for recipe in saved_recipes:
@@ -1208,6 +1273,8 @@ func _load_settings() -> void:
 		player_body_mesh.material_override = skin_material
 	if world_environment != null:
 		world_environment.glow_enabled = graphics_glow
+	if is_instance_valid(minimap_control):
+		minimap_control.visible = minimap_enabled
 
 func _pause_game() -> void:
 	if not game_started:
