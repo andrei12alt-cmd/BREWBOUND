@@ -500,8 +500,9 @@ func _add_cauldron(pos: Vector3) -> void:
 	glow.position = pos + Vector3(0,1.05,0)
 	add_child(glow)
 
-func _spawn_ingredient(pos: Vector3, data: Dictionary) -> void:
+func _spawn_ingredient(pos: Vector3, data: Dictionary, auto_pickup: bool = false) -> void:
 	var area := Area3D.new()
+	area.set_meta("auto_pickup",auto_pickup)
 	area.position = pos
 	area.set_meta("ingredient", data)
 	area.set_meta("floating_find", true)
@@ -648,6 +649,8 @@ func _build_ui() -> void:
 func _on_ingredient_body_entered(body: Node3D, area: Area3D) -> void:
 	if body == player:
 		nearby_ingredient = area
+		if bool(area.get_meta("auto_pickup",false)):
+			call_deferred("_collect_nearby")
 
 func _on_ingredient_body_exited(body: Node3D, area: Area3D) -> void:
 	if body == player and nearby_ingredient == area:
@@ -771,7 +774,7 @@ func on_bot_defeated(kind: String, drop_position: Vector3) -> void:
 							drop = candidate
 							break
 					break
-		_spawn_ingredient(drop_position + Vector3(0,0.5,0),drop)
+		_spawn_ingredient(drop_position + Vector3(0,0.5,0),drop,true)
 	_check_level_up()
 	_check_mission_progress()
 	_save_progress()
