@@ -672,11 +672,19 @@ func _apply_power_color() -> void:
 
 func _spawn_bot_wave(kind: String, amount: int) -> void:
 	for i in range(amount):
-		var bot := BotAI.new()
-		bot.name = kind.replace(" ","") + str(i+1)
-		bot.position = player.global_position + Vector3(randf_range(-12,12),1,randf_range(-12,12))
-		add_child(bot)
-		bot.configure("Brawler Bot" if kind == "Training Bot" else kind,mission_index+1,player,self)
+		var bot: BotAI
+		if kind == "OMEGA":
+			bot = OmegaBoss.new()
+			bot.name = "OMEGA_Guardian"
+			bot.position = player.global_position + Vector3(0,1,-16)
+			add_child(bot)
+			(bot as OmegaBoss).configure_boss(player,self)
+		else:
+			bot = BotAI.new()
+			bot.name = kind.replace(" ","") + str(i+1)
+			bot.position = player.global_position + Vector3(randf_range(-12,12),1,randf_range(-12,12))
+			add_child(bot)
+			bot.configure("Brawler Bot" if kind == "Training Bot" else kind,mission_index+1,player,self)
 		bots.append(bot)
 
 func _punch() -> void:
@@ -712,6 +720,20 @@ func on_bot_defeated(kind: String, drop_position: Vector3) -> void:
 	player_xp += 25 if kind != "Elite Bot" else 100
 	coins += randi_range(2,8)
 	mission_kills += 1
+	if randf() < 0.12:
+		var potion := "Health Potion" if randf() < 0.5 else "Energy Potion"
+		inventory_counts[potion] = int(inventory_counts.get(potion,0))+1
+	if kind == "OMEGA":
+		mission_active = false
+		mission_completed.append(15)
+		_save_progress()
+		_clear_menu()
+		game_started = false
+		gameplay_layer.visible = false
+		menu_layer.visible = true
+		_menu_title("GAME COMPLETE","OMEGA has fallen. The First Cauldron is safe.")
+		_menu_button("REPLAY MISSIONS • HARD MODE",_start_hard_mode)
+		_menu_button("RETURN TO TITLE",_show_main_menu)
 	if randf() < 0.28:
 		var drop := ingredients.pick_random()
 		_spawn_ingredient(drop_position + Vector3(0,0.5,0),drop)
@@ -821,6 +843,12 @@ func _check_mission_progress() -> void:
 		status_label.text = "MISSION COMPLETE: "+str(mission.name)+"  +"+str(mission.reward_xp)+" XP"
 		_save_progress()
 		_update_hud()
+
+func _start_hard_mode() -> void:
+	mission_completed.clear()
+	mission_index = 0
+	_show_missions()
+	status_label.text = "Hard mode unlocked: enemies grow stronger on replay."
 
 func _show_missions() -> void:
 	_clear_menu()
