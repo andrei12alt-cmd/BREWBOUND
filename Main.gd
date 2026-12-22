@@ -697,7 +697,7 @@ func _spawn_bot_wave(kind: String, amount: int) -> void:
 			bot.name = "OMEGA_Guardian"
 			bot.position = player.global_position + Vector3(0,1,-16)
 			add_child(bot)
-			(bot as OmegaBoss).configure_boss(player,self)
+			(bot as OmegaBoss).configure_boss(player,self,hard_mode)
 		else:
 			bot = BotAI.new()
 			bot.name = kind.replace(" ","") + str(i+1)
@@ -939,7 +939,8 @@ func _start_mission(index: int) -> void:
 		if is_instance_valid(bot): bot.queue_free()
 	bots.clear()
 	var mission: Dictionary = MissionCatalog.MISSIONS[index]
-	_spawn_bot_wave(str(mission.kind),int(mission.target)+1)
+	var spawn_amount := 1 if str(mission.kind) == "OMEGA" else int(mission.target)+1
+	_spawn_bot_wave(str(mission.kind),spawn_amount)
 	status_label.text = "MISSION "+str(index+1)+": "+str(mission.name)
 	_update_quest()
 
