@@ -38,7 +38,7 @@ func configure(kind: String, mission_number: int, player_ref: Node3D, game_ref: 
 			max_health = 65.0
 			damage = 9.0
 			move_speed = 3.0
-		" Shooter Bot":
+		"Shooter Bot":
 			max_health = 48.0
 			damage = 7.0
 			move_speed = 2.8
@@ -48,8 +48,8 @@ func configure(kind: String, mission_number: int, player_ref: Node3D, game_ref: 
 			damage = 22.0
 			move_speed = 4.0
 			attack_range = 2.8
-		max_health *= scale_factor
-		damage *= scale_factor
+	max_health *= scale_factor
+	damage *= scale_factor
 	health = max_health
 	patrol_origin = global_position
 	_build_visual()
