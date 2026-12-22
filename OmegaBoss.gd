@@ -4,14 +4,17 @@ class_name OmegaBoss
 var phase := 1
 var boss_attack_timer := 3.0
 var slam_warning: MeshInstance3D
+var core_mesh_instance: MeshInstance3D
+var slam_windup := 0.0
+var core_exposed_timer := 0.0
 
-func configure_boss(player_ref: Node3D, game_ref: Node) -> void:
+func configure_boss(player_ref: Node3D, game_ref: Node, hard: bool = false) -> void:
 	configure("Elite Bot",16,player_ref,game_ref)
 	bot_type = "OMEGA"
-	max_health = 1800.0
+	max_health = 2600.0 if hard else 1800.0
 	health = max_health
-	damage = 28.0
-	move_speed = 2.8
+	damage = 36.0 if hard else 28.0
+	move_speed = 3.0 if hard else 2.8
 	detection_range = 45.0
 	attack_range = 5.0
 	_build_boss_visual()
@@ -35,6 +38,7 @@ func _build_boss_visual() -> void:
 	core_mesh.radius = 0.72
 	core_mesh.height = 1.44
 	core.mesh = core_mesh
+	core_mesh_instance = core
 	core.position = Vector3(0,0.1,-1.8)
 	var core_mat := StandardMaterial3D.new()
 	core_mat.albedo_color = Color(1.0,0.16,0.08)
@@ -89,19 +93,37 @@ func _physics_process(delta: float) -> void:
 	var hp_ratio := health / max_health
 	phase = 1 if hp_ratio > 0.70 else (2 if hp_ratio > 0.35 else 3)
 	boss_attack_timer -= delta
-	if boss_attack_timer <= 0.0 and is_instance_valid(target):
+	core_exposed_timer = maxf(0.0,core_exposed_timer-delta)
+	if is_instance_valid(core_mesh_instance):
+		core_mesh_instance.visible = core_exposed_timer > 0.0
+	if slam_windup > 0.0:
+		slam_windup -= delta
+		if slam_windup <= 0.0:
+			slam_warning.visible = false
+			core_exposed_timer = 5.0
+			_perform_boss_attack()
+	elif boss_attack_timer <= 0.0 and is_instance_valid(target):
 		boss_attack_timer = 4.0 if phase == 1 else (3.0 if phase == 2 else 2.1)
-		_perform_boss_attack()
+		slam_warning.visible = true
+		slam_windup = 0.85
 	super._physics_process(delta)
+
+func take_damage(amount: float, knockback: Vector3) -> void:
+	var adjusted := amount * (1.75 if core_exposed_timer > 0.0 else 1.0)
+	super.take_damage(adjusted,knockback)
 
 func _perform_boss_attack() -> void:
 	if not is_instance_valid(target): return
 	if owner_game and owner_game.has_method("bot_attack_player"):
 		var distance := global_position.distance_to(target.global_position)
 		if distance < (10.0 if phase == 1 else 14.0):
-			owner_game.bot_attack_player(damage * (1.0 if phase == 1 else 1.25 if phase == 2 else 1.55),"OMEGA slam")
+			owner_game.bot_attack_player(damage * (1.0 if phase == 1 else 1.25 if phase == 2 else 1.55),"OMEGA ground slam")
+			if phase == 3:
+				owner_game.bot_attack_player(damage*0.65,"OMEGA second slam")
 	if phase >= 2 and owner_game and owner_game.has_method("bot_attack_player"):
 		if global_position.distance_to(target.global_position) < 18.0:
-			owner_game.bot_attack_player(damage*0.45,"OMEGA elemental barrage")
-	if phase == 3 and owner_game and owner_game.has_method("_spawn_bot_wave"):
+			owner_game.bot_attack_player(damage*0.45,"OMEGA fire and ice barrage")
+	if phase == 2 and owner_game and owner_game.has_method("_spawn_bot_wave"):
+		owner_game._spawn_bot_wave("Runner Bot",2)
+	elif phase == 3 and owner_game and owner_game.has_method("_spawn_bot_wave"):
 		owner_game._spawn_bot_wave("Elite Bot",2)
