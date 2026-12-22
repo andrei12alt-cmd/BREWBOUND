@@ -139,6 +139,7 @@ var bots: Array[BotAI] = []
 var mission_index := 0
 var mission_kills := 0
 var mission_wave := 0
+var mission_start_position := Vector3(0,1,5)
 var mission_active := false
 var mission_brewed := false
 var mission_collected_counts: Dictionary = {}
@@ -747,7 +748,8 @@ func bot_attack_player(amount: float, kind: String) -> void:
 	status_label.text = kind + " hit you!"
 	if health <= 0.0:
 		health = max_health
-		player.global_position = Vector3(0,1,5)
+		player.global_position = mission_start_position
+		player.velocity = Vector3.ZERO
 		status_label.text = "You were knocked out. Respawned at mission start."
 
 func on_bot_defeated(kind: String, drop_position: Vector3) -> void:
@@ -966,6 +968,7 @@ func _show_missions() -> void:
 func _start_mission(index: int) -> void:
 	if index > 0 and not mission_completed.has(index-1): return
 	mission_index = index
+	mission_start_position = player.global_position
 	mission_kills = 0
 	mission_brewed = false
 	mission_collected_counts.clear()
