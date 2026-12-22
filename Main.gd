@@ -284,6 +284,7 @@ func _add_water(pos: Vector3, dimensions: Vector2, tint: Color) -> void:
 	water.mesh = mesh
 	var material := StandardMaterial3D.new()
 	material.albedo_color = tint
+	material.albedo_texture = _make_surface_texture(Color(tint.r,tint.g,tint.b,1.0),0.08,2.0)
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.metallic = 0.12
 	material.roughness = 0.22
@@ -1155,6 +1156,7 @@ func _add_fireflies() -> void:
 		firefly.material_override = material
 		firefly.position = Vector3(randf_range(-18,18),randf_range(0.8,3.0),randf_range(-18,18))
 		firefly.set_meta("firefly_phase",randf_range(0.0,TAU))
+		firefly.set_meta("firefly_origin",firefly.position)
 		fireflies.append(firefly)
 		add_child(firefly)
 
@@ -1163,9 +1165,8 @@ func _update_fireflies(delta: float) -> void:
 		var fly := fireflies[i]
 		if is_instance_valid(fly):
 			var phase := float(fly.get_meta("firefly_phase",0.0))
-			fly.position.y += sin(animation_time * 1.6 + phase) * delta * 0.28
-			fly.position.x += cos(animation_time * 0.7 + phase) * delta * 0.18
-			fly.position.z += sin(animation_time * 0.8 + phase) * delta * 0.18
+			var origin: Vector3 = fly.get_meta("firefly_origin",Vector3.ZERO)
+			fly.position = origin + Vector3(cos(animation_time * 0.7 + phase) * 0.65,sin(animation_time * 1.6 + phase) * 0.38,sin(animation_time * 0.8 + phase) * 0.65)
 
 func _update_quest() -> void:
 	if not is_instance_valid(quest_label):
@@ -1183,6 +1184,7 @@ func _save_settings() -> void:
 	config.set_value("player","skin_color",selected_skin_color)
 	config.set_value("options","camera_sensitivity",camera_sensitivity)
 	config.set_value("options","graphics_glow",graphics_glow)
+	config.set_value("progress","recipes",recipes_discovered)
 	config.save("user://brewbound.cfg")
 
 func _load_settings() -> void:
@@ -1193,6 +1195,13 @@ func _load_settings() -> void:
 	selected_skin_color = config.get_value("player","skin_color",Color(0.92,0.72,0.38))
 	camera_sensitivity = float(config.get_value("options","camera_sensitivity",0.006))
 	graphics_glow = bool(config.get_value("options","graphics_glow",true))
+	recipes_discovered = config.get_value("progress","recipes",[]) as Array[String]
+	if is_instance_valid(player_body_mesh):
+		var skin_material := StandardMaterial3D.new()
+		skin_material.albedo_color = active_color.lerp(selected_skin_color,0.72)
+		skin_material.albedo_texture = _make_surface_texture(skin_material.albedo_color,0.18,2.2)
+		skin_material.roughness = 0.55
+		player_body_mesh.material_override = skin_material
 	if world_environment != null:
 		world_environment.glow_enabled = graphics_glow
 
