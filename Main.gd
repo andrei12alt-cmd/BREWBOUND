@@ -1195,7 +1195,10 @@ func _load_settings() -> void:
 	selected_skin_color = config.get_value("player","skin_color",Color(0.92,0.72,0.38))
 	camera_sensitivity = float(config.get_value("options","camera_sensitivity",0.006))
 	graphics_glow = bool(config.get_value("options","graphics_glow",true))
-	recipes_discovered = config.get_value("progress","recipes",[]) as Array[String]
+	var saved_recipes: Array = config.get_value("progress","recipes",[])
+	recipes_discovered.clear()
+	for recipe in saved_recipes:
+		recipes_discovered.append(str(recipe))
 	if is_instance_valid(player_body_mesh):
 		var skin_material := StandardMaterial3D.new()
 		skin_material.albedo_color = active_color.lerp(selected_skin_color,0.72)
