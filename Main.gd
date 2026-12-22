@@ -32,7 +32,8 @@ class MiniMap extends Control:
 		draw_line(center + Vector2(-9,0),center + Vector2(9,0),Color(1.0,0.9,0.65),2.0)
 		var font := get_theme_default_font()
 		if font:
-			draw_string(font,Vector2(size.x - 18,18),"N",HORIZONTAL_ALIGNMENT_LEFT, -1,11,Color(0.9,0.95,0.82))
+			draw_string(font,Vector2(9,17),"LOCAL MAP",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color(0.9,0.95,0.82))
+			draw_string(font,Vector2(size.x - 18,18),"N",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color(0.9,0.95,0.82))
 
 const WORLD_SIZE := 42.0
 var player: CharacterBody3D
