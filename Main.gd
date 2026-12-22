@@ -104,6 +104,7 @@ var form_details_root: Node3D
 var walk_phase := 0.0
 var animation_time := 0.0
 var texture_seed := 17
+var surface_texture_cache: Dictionary = {}
 var gameplay_layer: CanvasLayer
 var menu_layer: CanvasLayer
 var menu_content: VBoxContainer
@@ -182,7 +183,10 @@ func _ready() -> void:
 
 
 func _make_surface_texture(base: Color, variation: float, frequency: float) -> Texture2D:
-	# Small seamless-looking noise texture generated at runtime; no external files needed.
+	# Cache repeated materials and use a mobile-friendly texture resolution.
+	var cache_key := "%s|%.3f|%.3f" % [base.to_html(true),variation,frequency]
+	if surface_texture_cache.has(cache_key):
+		return surface_texture_cache[cache_key] as Texture2D
 	var noise := FastNoiseLite.new()
 	noise.seed = texture_seed
 	texture_seed += 31
@@ -190,13 +194,13 @@ func _make_surface_texture(base: Color, variation: float, frequency: float) -> T
 	noise.frequency = 0.045 * frequency
 	noise.fractal_octaves = 3
 	noise.fractal_gain = 0.52
-	var image := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	var image := Image.create(64, 64, false, Image.FORMAT_RGBA8)
 	var detail_noise := FastNoiseLite.new()
 	detail_noise.seed = texture_seed + 991
 	detail_noise.frequency = 0.19 * frequency
 	detail_noise.fractal_octaves = 2
-	for y in range(128):
-		for x in range(128):
+	for y in range(64):
+		for x in range(64):
 			var n := noise.get_noise_2d(float(x), float(y))
 			var detail := detail_noise.get_noise_2d(float(x), float(y)) * 0.22
 			var shade := 1.0 + n * variation + detail * variation
@@ -207,7 +211,9 @@ func _make_surface_texture(base: Color, variation: float, frequency: float) -> T
 				clampf(base.b * shade * fleck, 0.0, 1.0),
 				base.a
 			))
-	return ImageTexture.create_from_image(image)
+	var generated := ImageTexture.create_from_image(image)
+	surface_texture_cache[cache_key] = generated
+	return generated
 
 func _build_world() -> void:
 	# First playable world: The Verdant Basin, a connected island with natural progression gates.
