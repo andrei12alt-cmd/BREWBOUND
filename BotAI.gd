@@ -105,7 +105,9 @@ func _physics_process(delta: float) -> void:
 			desired = offset.normalized() * move_speed
 		elif attack_timer <= 0.0:
 			attack_timer = attack_cooldown
-			if owner_game and owner_game.has_method("bot_attack_player"):
+			if bot_type == "Shooter Bot":
+				_shoot_projectile()
+			elif owner_game and owner_game.has_method("bot_attack_player"):
 				owner_game.bot_attack_player(damage, bot_type)
 	else:
 		patrol_phase += delta * 0.7
@@ -126,6 +128,29 @@ func _physics_process(delta: float) -> void:
 	if is_instance_valid(health_fill):
 		health_fill.scale.x = maxf(0.02,health / max_health)
 		health_fill.position.x = -(1.28 - 1.28 * health / max_health) * 0.5
+
+func _shoot_projectile() -> void:
+	if not is_instance_valid(target) or not is_instance_valid(owner_game): return
+	var projectile := MeshInstance3D.new()
+	var orb := SphereMesh.new()
+	orb.radius = 0.22
+	orb.height = 0.44
+	projectile.mesh = orb
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(1.0,0.42,0.18)
+	material.emission_enabled = true
+	material.emission = Color(1.0,0.16,0.04)*1.6
+	projectile.material_override = material
+	owner_game.add_child(projectile)
+	projectile.global_position = global_position + Vector3(0,0.9,0)
+	var destination := target.global_position + Vector3(0,0.8,0)
+	var tween := owner_game.create_tween()
+	tween.tween_property(projectile,"global_position",destination,0.45)
+	tween.tween_callback(func():
+		if is_instance_valid(target) and target.global_position.distance_to(destination) < 2.2:
+			owner_game.bot_attack_player(damage,bot_type)
+		projectile.queue_free()
+	)
 
 func take_damage(amount: float, knockback: Vector3) -> void:
 	if is_dead:
