@@ -132,6 +132,7 @@ var punch_held := false
 var punch_requested := false
 var inventory_open := false
 var stats_open := false
+var overlay_resume_game := false
 var inventory_counts: Dictionary = {}
 var current_power: Dictionary = {}
 var bots: Array[BotAI] = []
@@ -789,6 +790,8 @@ func _check_level_up() -> void:
 	_save_progress()
 
 func _show_brew_menu() -> void:
+	overlay_resume_game = game_started
+	game_started = false
 	_clear_menu()
 	menu_layer.visible = true
 	gameplay_layer.visible = false
@@ -803,6 +806,9 @@ func _toggle_inventory() -> void:
 	else: _close_overlay()
 
 func _show_inventory() -> void:
+	if not menu_layer.visible:
+		overlay_resume_game = game_started
+	game_started = false
 	_clear_menu()
 	menu_layer.visible = true
 	gameplay_layer.visible = false
@@ -821,6 +827,9 @@ func _toggle_stats() -> void:
 	else: _close_overlay()
 
 func _show_stats() -> void:
+	if not menu_layer.visible:
+		overlay_resume_game = game_started
+	game_started = false
 	gameplay_layer.visible = false
 	menu_layer.visible = true
 	_clear_menu()
@@ -863,8 +872,12 @@ func _use_hotbar(index: int) -> void:
 func _close_overlay() -> void:
 	inventory_open = false
 	stats_open = false
-	menu_layer.visible = false
-	gameplay_layer.visible = true
+	game_started = overlay_resume_game
+	menu_layer.visible = not overlay_resume_game
+	gameplay_layer.visible = overlay_resume_game
+	if not overlay_resume_game:
+		if pause_menu_open: _show_pause_menu()
+		else: _show_main_menu()
 
 func _check_mission_progress() -> void:
 	if not mission_active: return
